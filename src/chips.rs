@@ -261,8 +261,10 @@ impl<'a> MaterialChip<'a> {
     ///
     /// The icon will be displayed on the left side of the chip's text.
     /// This is commonly used for assist and filter chips.
+    /// Accepts an icon name (`"event"`) or the glyph itself.
     pub fn leading_icon(mut self, icon: impl Into<String>) -> Self {
-        self.leading_icon = Some(IconType::MaterialIcon(icon.into()));
+        let icon = crate::material_symbol::resolve_icon(&icon.into());
+        self.leading_icon = Some(IconType::MaterialIcon(icon));
         self
     }
 

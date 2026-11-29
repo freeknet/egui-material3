@@ -4519,6 +4519,26 @@ pub fn material_symbol_text(name: &str) -> String {
         .unwrap_or_else(|| "?".to_string())
 }
 
+/// Resolve an icon given either by name or as the glyph itself.
+///
+/// Icon names such as `"favorite"` are converted to their Material Symbols glyph.
+/// Anything that is not a known name (a glyph like `"\u{e87d}"`, an emoji, or plain text)
+/// is returned unchanged, so callers that already pass glyphs keep working.
+///
+/// # Examples
+/// ```
+/// use egui_material3::material_symbol::{resolve_icon, ICON_FAVORITE};
+///
+/// assert_eq!(resolve_icon("favorite"), ICON_FAVORITE.to_string());
+/// assert_eq!(resolve_icon(&ICON_FAVORITE.to_string()), ICON_FAVORITE.to_string());
+/// assert_eq!(resolve_icon("★"), "★");
+/// ```
+pub fn resolve_icon(icon: &str) -> String {
+    get_material_symbol(icon)
+        .map(|c| c.to_string())
+        .unwrap_or_else(|| icon.to_owned())
+}
+
 /// Get Material Symbol icon as a string with fallback
 ///
 /// # Examples

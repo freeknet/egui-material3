@@ -112,6 +112,20 @@ fn render_multiline_text(
     }
 }
 
+/// Horizontal space reserved for trailing text: its measured width plus a 16pt gap
+/// before the main text. Zero when there is no trailing text.
+fn measure_trailing_text(ui: &Ui, text: Option<&str>) -> f32 {
+    text.map(|t| {
+        let galley = ui.painter().layout_no_wrap(
+            t.to_owned(),
+            egui::FontId::proportional(12.0),
+            egui::Color32::WHITE,
+        );
+        galley.size().x + 16.0
+    })
+    .unwrap_or(0.0)
+}
+
 /// Count lines in text (1 for no \n, 2 for one \n, etc.)
 fn count_lines(text: &str) -> usize {
     text.split('\n').count()
@@ -209,7 +223,7 @@ impl<'a> Widget for MaterialList<'a> {
 
             // Calculate trailing widths to determine available text width
             let trailing_icon_width = if item.trailing_icon.is_some() { 40.0 } else { 0.0 };
-            let trailing_text_width = if item.trailing_text.is_some() { 80.0 } else { 0.0 };
+            let trailing_text_width = measure_trailing_text(ui, item.trailing_text.as_deref());
             let trailing_widget_width = if item.trailing_widget.is_some() { 150.0 } else { 0.0 };
 
             // Calculate available width for text (approximate for height calculation)
@@ -348,7 +362,7 @@ impl<'a> Widget for MaterialList<'a> {
 
             // Calculate trailing widths for available text width
             let trailing_icon_width = if item.trailing_icon.is_some() { 40.0 } else { 0.0 };
-            let trailing_text_width = if item.trailing_text.is_some() { 80.0 } else { 0.0 };
+            let trailing_text_width = measure_trailing_text(ui, item.trailing_text.as_deref());
             let trailing_widget_width = if item.trailing_widget.is_some() { 150.0 } else { 0.0 };
 
             // Calculate available width for text
@@ -472,7 +486,7 @@ impl<'a> Widget for MaterialList<'a> {
 
             // Calculate trailing widths (needed later for text wrapping)
             let trailing_icon_width = if item.trailing_icon.is_some() { 40.0 } else { 0.0 };
-            let trailing_text_width = if item.trailing_text.is_some() { 80.0 } else { 0.0 };
+            let trailing_text_width = measure_trailing_text(ui, item.trailing_text.as_deref());
             let trailing_widget_width = if item.trailing_widget.is_some() { 150.0 } else { 0.0 };
 
             // Calculate vertical offset to center text block for balanced padding
@@ -625,17 +639,23 @@ impl<'a> Widget for MaterialList<'a> {
 
             // Draw trailing text (e.g., badges, counts)
             if let Some(ref trailing_text) = item.trailing_text {
-                // Position at top-right corner to avoid overlap with trailing_widget
-                // When both trailing_widget and trailing_text present, text goes above widget
+                // Right-aligned before any trailing icon. Centered on the text block,
+                // except with a trailing widget, where it sits at the top so it
+                // doesn't overlap the widget.
+                let y = if item.trailing_widget.is_some() {
+                    item_rect.min.y + 12.0
+                } else {
+                    content_y
+                };
                 let trailing_text_pos = Pos2::new(
-                    item_rect.max.x - trailing_widget_width - trailing_icon_width - trailing_text_width + 10.0,
-                    item_rect.min.y + 12.0,
+                    item_rect.max.x - trailing_widget_width - trailing_icon_width - 16.0,
+                    y,
                 );
 
                 // Trailing text: use onSurfaceVariant (lower emphasis supporting content)
                 ui.painter().text(
                     trailing_text_pos,
-                    egui::Align2::LEFT_CENTER,
+                    egui::Align2::RIGHT_CENTER,
                     trailing_text,
                     egui::FontId::proportional(12.0),
                     on_surface_variant,

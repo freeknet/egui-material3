@@ -182,7 +182,7 @@ impl<'a> MaterialTabs<'a> {
     pub fn tab_with_icon(mut self, label: impl Into<String>, icon: impl Into<String>) -> Self {
         self.tabs.push(TabItem {
             label: label.into(),
-            icon: Some(icon.into()),
+            icon: Some(crate::material_symbol::resolve_icon(&icon.into())),
             color: None,
         });
         self

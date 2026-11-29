@@ -17,7 +17,7 @@ pub struct MaterialIcon {
 impl MaterialIcon {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
-            name: name.into(),
+            name: crate::material_symbol::resolve_icon(&name.into()),
             size: 24.0,
             color: None,
             filled: false,
