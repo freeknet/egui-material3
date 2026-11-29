@@ -326,6 +326,7 @@ pub mod timeline;
 pub mod tokens;
 pub mod toolbar;
 pub mod tooltip;
+mod transition;
 pub mod topappbar;
 pub mod treeview;
 
