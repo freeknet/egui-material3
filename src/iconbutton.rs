@@ -128,7 +128,7 @@ impl<'a> MaterialIconButton<'a> {
     /// ```
     pub fn new(icon: impl Into<String>, variant: IconButtonVariant) -> Self {
         Self {
-            icon: icon.into(),
+            icon: crate::material_symbol::resolve_icon(&icon.into()),
             variant,
             selected: None,
             enabled: true,
@@ -525,9 +525,14 @@ impl<'a> Widget for MaterialIconButton<'a> {
                         ui.ctx()
                             .load_texture(texture_id, (*img).clone(), TextureOptions::LINEAR);
 
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(icon_rect), |ui| {
-                        ui.image(&tex);
-                    });
+                    // Paint directly: adding a child widget would move the parent's
+                    // layout cursor and break spacing between buttons in a row.
+                    ui.painter().image(
+                        tex.id(),
+                        icon_rect,
+                        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+                        egui::Color32::WHITE,
+                    );
                 }
             };
 

@@ -33,8 +33,7 @@
 //! - **Pressed elevation**: 6dp shadow (returns to standard on press)
 
 use crate::get_global_color;
-use crate::icon::MaterialIcon;
-use crate::material_symbol::material_symbol_text;
+use crate::material_symbol::resolve_icon;
 use egui::{self, Color32, Pos2, Rect, Response, Sense, Ui, Vec2, Widget};
 
 /// Material Design FAB (Floating Action Button) variants
@@ -434,18 +433,8 @@ impl<'a> Widget for MaterialFab<'a> {
                     }
                     content_x += 24.0 + icon_text_gap;
                 } else if let Some(ref icon_name) = icon {
-                    let icon_rect = Rect::from_min_size(
-                        Pos2::new(content_x, rect.center().y - 12.0),
-                        Vec2::splat(24.0),
-                    );
-
-                    // Draw material icon
-                    let icon_char = material_symbol_text(icon_name);
-                    let icon = MaterialIcon::new(icon_char).size(24.0).color(icon_color);
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(icon_rect), |ui| {
-                        ui.add(icon);
-                    });
-
+                    let center = Pos2::new(content_x + 12.0, rect.center().y);
+                    paint_icon(ui, center, icon_name, 24.0, icon_color);
                     content_x += 24.0 + icon_text_gap;
                 } else if let Some(ref _svg_icon) = svg_icon {
                     // Render simplified Google logo for branded FAB
@@ -500,14 +489,7 @@ impl<'a> Widget for MaterialFab<'a> {
                         _ => 24.0,
                     };
 
-                    let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(icon_size));
-                    let icon_char = material_symbol_text(icon_name);
-                    let icon = MaterialIcon::new(icon_char)
-                        .size(icon_size)
-                        .color(icon_color);
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(icon_rect), |ui| {
-                        ui.add(icon);
-                    });
+                    paint_icon(ui, rect.center(), icon_name, icon_size, icon_color);
                 } else {
                     // Default add icon
                     let icon_size = match size_enum {
@@ -516,20 +498,27 @@ impl<'a> Widget for MaterialFab<'a> {
                         _ => 24.0,
                     };
 
-                    let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(icon_size));
-                    let icon_char = material_symbol_text("add");
-                    let icon = MaterialIcon::new(icon_char)
-                        .size(icon_size)
-                        .color(icon_color);
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(icon_rect), |ui| {
-                        ui.add(icon);
-                    });
+                    paint_icon(ui, rect.center(), "add", icon_size, icon_color);
                 }
             }
         }
 
         response
     }
+}
+
+/// Paint an icon glyph centered on `center`.
+///
+/// Painting directly (rather than adding a child widget) keeps the FAB from moving the
+/// parent layout's cursor, so FABs in a row get normal item spacing.
+fn paint_icon(ui: &Ui, center: Pos2, icon: &str, size: f32, color: Color32) {
+    ui.painter().text(
+        center,
+        egui::Align2::CENTER_CENTER,
+        resolve_icon(icon),
+        egui::FontId::proportional(size),
+        color,
+    );
 }
 
 /// Blend a state layer overlay on top of a base color.

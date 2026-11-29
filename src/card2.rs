@@ -72,6 +72,7 @@ pub struct MaterialCard2<'a> {
     main_content: Option<Box<dyn FnOnce(&mut Ui) -> Response + 'a>>,
     actions_content: Option<Box<dyn FnOnce(&mut Ui) -> Response + 'a>>,
     min_size: Vec2,
+    width: Option<f32>,
     corner_radius: CornerRadius,
     clickable: bool,
     media_height: f32,
@@ -107,7 +108,8 @@ impl<'a> MaterialCard2<'a> {
             media_content: None,
             main_content: None,
             actions_content: None,
-            min_size: Vec2::new(280.0, 200.0), // Larger default size for enhanced card
+            min_size: Vec2::ZERO,
+            width: None,
             corner_radius: CornerRadius::from(12.0),
             clickable: false,
             media_height: 160.0,
@@ -172,6 +174,16 @@ impl<'a> MaterialCard2<'a> {
     /// Set the minimum size of the card.
     pub fn min_size(mut self, min_size: Vec2) -> Self {
         self.min_size = min_size;
+        self
+    }
+
+    /// Set the width of the card.
+    ///
+    /// Without this, a card fills the available width in a vertical layout and is
+    /// [`DEFAULT_CARD_WIDTH`] wide in a horizontal one. The height always follows the
+    /// content.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
         self
     }
 
@@ -295,6 +307,12 @@ impl<'a> Default for MaterialCard2<'a> {
     }
 }
 
+/// Card width used in horizontal layouts when no [`MaterialCard2::width`] is set.
+pub const DEFAULT_CARD_WIDTH: f32 = 280.0;
+
+/// Content-area height used before the content has been measured once.
+const DEFAULT_CONTENT_HEIGHT: f32 = 80.0;
+
 impl Widget for MaterialCard2<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let (base_color, stroke, elevation) = self.get_card_style();
@@ -313,6 +331,7 @@ impl Widget for MaterialCard2<'_> {
             main_content,
             actions_content,
             min_size,
+            width,
             corner_radius,
             clickable,
             media_height,
@@ -346,15 +365,30 @@ impl Widget for MaterialCard2<'_> {
         } else {
             0.0
         };
-        let content_height = 80.0; // Default content area height
+        // The content closure can only be measured by running it, so the height it used
+        // last frame is remembered and reused; the first frame uses a default.
+        let content_height_id = ui.next_auto_id().with("card2_content_height");
+        let content_height = if main_content.is_some() {
+            ui.data(|d| d.get_temp::<f32>(content_height_id))
+                .unwrap_or(DEFAULT_CONTENT_HEIGHT)
+        } else {
+            0.0
+        };
         let actions_height = if actions_content.is_some() { 52.0 } else { 0.0 };
 
         let total_height = header_height + media_height_actual + content_height + actions_height;
-        let card_size = Vec2::new(min_size.x, total_height.max(min_size.y));
 
-        // Apply margin to available space
-        let available_with_margin = ui.available_size() - Vec2::new(margin * 2.0, margin * 2.0);
-        let desired_size = available_with_margin.max(card_size);
+        // Width: explicit, else fill a vertical layout, else a standard card width.
+        let card_width = width
+            .unwrap_or_else(|| {
+                if ui.layout().is_horizontal() {
+                    DEFAULT_CARD_WIDTH
+                } else {
+                    ui.available_width() - margin * 2.0
+                }
+            })
+            .max(min_size.x);
+        let desired_size = Vec2::new(card_width, total_height.max(min_size.y));
 
         let (margin_rect, mut response) =
             ui.allocate_exact_size(desired_size + Vec2::new(margin * 2.0, margin * 2.0), sense);
@@ -441,7 +475,9 @@ impl Widget for MaterialCard2<'_> {
                 );
 
                 // Clip media content to card bounds
-                let mut media_ui_builder = egui::UiBuilder::new().max_rect(media_rect);
+                let mut media_ui_builder = egui::UiBuilder::new()
+                    .max_rect(media_rect)
+                    .layout(egui::Layout::top_down(egui::Align::Min));
                 if clip_behavior {
                     // Enable clipping for media area
                     media_ui_builder = media_ui_builder.sense(Sense::hover());
@@ -470,9 +506,19 @@ impl Widget for MaterialCard2<'_> {
                 );
 
                 let content_response = ui.scope_builder(
-                    egui::UiBuilder::new().max_rect(content_rect.shrink(16.0)),
+                    egui::UiBuilder::new()
+                        .max_rect(content_rect.shrink(16.0))
+                        // Stack content vertically even when the card sits in a horizontal row.
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
                     |ui| content_fn(ui),
                 );
+
+                // Remember how much height the content needed (plus padding) for next frame.
+                let used = content_response.response.rect.height() + 32.0;
+                if (used - content_height).abs() > 0.5 {
+                    ui.data_mut(|d| d.insert_temp(content_height_id, used));
+                    ui.ctx().request_repaint();
+                }
 
                 response = response.union(content_response.response);
                 current_y += content_height;

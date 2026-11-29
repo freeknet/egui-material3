@@ -1740,7 +1740,7 @@ where
     visuals.widgets.noninteractive.bg_fill = surface;
     visuals.widgets.noninteractive.weak_bg_fill = surface_variant;
     visuals.widgets.noninteractive.bg_stroke.color = outline_variant;
-    visuals.widgets.noninteractive.fg_stroke.color = on_surface_variant;
+    visuals.widgets.noninteractive.fg_stroke.color = on_surface; // plain labels and headings
 
     // Inactive widgets (default state)
     visuals.widgets.inactive.weak_bg_fill = surface_container_highest;
@@ -1776,7 +1776,10 @@ where
     visuals.code_bg_color = surface_container_highest;
 
     // === Text colors ===
-    visuals.override_text_color = Some(on_surface);
+    // Plain egui text picks up onSurface through the widget visuals above.
+    // `override_text_color` is left unset: it would force every label, including
+    // text on filled buttons and FABs, to onSurface and break contrast.
+    visuals.override_text_color = None;
     visuals.text_cursor.stroke.color = primary;
 
     // === Error and warning colors ===

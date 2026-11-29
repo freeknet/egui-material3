@@ -773,7 +773,7 @@ impl<'a> MaterialDrawer<'a> {
         let mut current_x = item_outer_rect.min.x + 16.0;
 
         // Draw icon if present
-        if let Some(_icon) = &item.icon {
+        if let Some(icon) = &item.icon {
             let icon_center = egui::pos2(current_x + 12.0, y_pos + item_height / 2.0);
             let icon_color = if !item.enabled {
                 get_global_color("onSurface").linear_multiply(0.38)
@@ -783,7 +783,15 @@ impl<'a> MaterialDrawer<'a> {
                 get_global_color("onSurfaceVariant")
             };
 
-            ui.painter().circle_filled(icon_center, 12.0, icon_color);
+            // Accept either an icon name ("inbox") or a glyph string.
+            let glyph = crate::material_symbol::resolve_icon(icon);
+            ui.painter().text(
+                icon_center,
+                egui::Align2::CENTER_CENTER,
+                glyph,
+                egui::FontId::proportional(24.0),
+                icon_color,
+            );
             current_x += 40.0;
         }
 
@@ -796,7 +804,7 @@ impl<'a> MaterialDrawer<'a> {
             get_global_color("onSurfaceVariant")
         };
 
-        let text_pos = egui::pos2(current_x, y_pos + (item_height - 20.0) / 2.0);
+        let text_pos = egui::pos2(current_x, y_pos + item_height / 2.0);
 
         ui.painter().text(
             text_pos,
