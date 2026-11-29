@@ -1,637 +1,463 @@
 # egui-material3
 
-A Material Design component library for egui, providing Material Design 3 components with theme support.
+[![crates.io](https://img.shields.io/crates/v/egui-material3.svg)](https://crates.io/crates/egui-material3)
+[![docs.rs](https://docs.rs/egui-material3/badge.svg)](https://docs.rs/egui-material3)
+[![license](https://img.shields.io/crates/l/egui-material3.svg)](#license)
 
-## Screenshots
+[Material Design 3](https://m3.material.io/) components for [egui](https://github.com/emilk/egui):
+buttons, chips, text fields, cards, lists, data tables, dialogs, navigation and more.
+Every component takes its colors from a Material theme, so the whole UI follows light/dark
+mode and any theme you export from the
+[Material Theme Builder](https://material-foundation.github.io/material-theme-builder/).
 
-<img src="./resources/screenshot.png" alt="Material Design Components" width="600"/>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+  <img src="docs/images/hero-light.png" alt="A project dashboard built with egui-material3: top app bar, navigation drawer, filter chips, cards, switches, a data table and an extended FAB">
+</picture>
+
+- **35+ components**: the standard Material 3 set plus data table, tree view, timeline,
+  image list, carousel and an optional spreadsheet.
+- **Theme-driven**: load a Material Theme Builder JSON, switch light/dark/auto and three
+  contrast levels at runtime.
+- **Builder API**: components implement `egui::Widget`, so they work with `ui.add(...)`
+  like any built-in widget.
+- **Depends only on `egui`**: no `eframe` requirement, so it fits any egui integration.
+
+## Contents
+
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Theming](#theming)
+- [Icons](#icons)
+- [Components](#components)
+- [Optional features](#optional-features)
+- [Examples](#examples)
+- [Contributing](#contributing)
 
 ## Installation
 
-Add egui-material3 to your project:
-
-```bash
-# Basic installation
+```sh
 cargo add egui-material3
-
-# With optional features
-cargo add egui-material3 --features ondemand
-cargo add egui-material3 --features "svg_solar,spreadsheet"
-cargo add egui-material3 --features svg_emoji  # All icon collections
 ```
 
-Or manually in `Cargo.toml`:
+The crate targets egui `0.33`. Optional features are listed under
+[Optional features](#optional-features).
 
-```toml
-[dependencies]
-egui-material3 = "..."
-
-# With features
-egui-material3 = { version = "...", features = ["ondemand", "svg_solar"] }
-```
-
-## Usage
-
-### Quick Start Example
+## Quick start
 
 ```rust
 use eframe::egui;
 use egui_material3::{
-    MaterialButton, MaterialCheckbox, MaterialSlider, MaterialChip,
-    MaterialBadge, MaterialSwitch, ButtonVariant,
-    theme::{setup_google_fonts, setup_local_fonts, setup_local_theme,
-           load_fonts, load_themes, update_window_background}
+    theme::{apply_theme, load_fonts, load_themes, set_theme_mode,
+            setup_local_fonts_from_bytes, setup_local_theme, ThemeMode},
+    MaterialButton, MaterialCheckbox, MaterialChip, MaterialSlider, MaterialSwitch,
 };
 
-fn main() -> Result<(), eframe::Error> {
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([800.0, 600.0]),
-        ..Default::default()
-    };
-
+fn main() -> eframe::Result {
     eframe::run_native(
-        "Material Design App",
-        options,
+        "My app",
+        eframe::NativeOptions::default(),
         Box::new(|cc| {
-            // Setup Material Design fonts and themes
-            setup_google_fonts(Some("Roboto"));
-            setup_local_fonts(Some("resources/MaterialSymbolsOutlined.ttf"));
-            setup_local_theme(None); // Use default theme
-
-            // Load fonts and themes
+            // Material Symbols font, used by icon names such as "check" or "add".
+            setup_local_fonts_from_bytes(
+                "MaterialSymbolsOutlined",
+                include_bytes!("MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf"),
+            );
+            setup_local_theme(None); // None = built-in default theme
             load_fonts(&cc.egui_ctx);
             load_themes();
-
-            // Apply theme background
-            update_window_background(&cc.egui_ctx);
-
-            Ok(Box::<MyApp>::default())
+            apply_theme(&cc.egui_ctx, None::<fn() -> ThemeMode>);
+            Ok(Box::<App>::default())
         }),
     )
 }
 
 #[derive(Default)]
-struct MyApp {
-    checked: bool,
-    switch_on: bool,
-    slider_value: f32,
-    chip_selected: bool,
+struct App {
+    notifications: bool,
+    dark_mode: bool,
+    volume: f32,
+    starred: bool,
 }
 
-impl eframe::App for MyApp {
+impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("Material Design Components");
+            ui.add(MaterialCheckbox::new(&mut self.notifications, "Email notifications"));
 
-            // Buttons with different variants
-            ui.horizontal(|ui| {
-                ui.add(MaterialButton::new("Filled").variant(ButtonVariant::Filled));
-                ui.add(MaterialButton::new("Outlined").variant(ButtonVariant::Outlined));
-                ui.add(MaterialButton::new("Text").variant(ButtonVariant::Text));
-            });
+            if ui.add(MaterialSwitch::new(&mut self.dark_mode).text("Dark mode")).changed() {
+                set_theme_mode(if self.dark_mode { ThemeMode::Dark } else { ThemeMode::Light });
+                apply_theme(ctx, None::<fn() -> ThemeMode>);
+            }
 
-            // Input controls
-            ui.add(MaterialCheckbox::new(&mut self.checked, "Check me"));
-            ui.add(MaterialSwitch::new(&mut self.switch_on, "Enable feature"));
-            ui.add(MaterialSlider::new(&mut self.slider_value, 0.0..=100.0));
+            ui.add(MaterialSlider::new(&mut self.volume, 0.0..=100.0).text("Volume"));
+            ui.add(MaterialChip::filter("Starred only", &mut self.starred));
 
-            // Chips and badges
-            ui.horizontal(|ui| {
-                ui.add(MaterialChip::new("Filter chip")
-                    .selected(&mut self.chip_selected));
-                ui.add(MaterialBadge::new().value(5).show(ui, |ui| {
-                    ui.add(MaterialButton::new("Inbox"));
-                }));
-            });
-        });
-    }
-}
-```
-
-### Advanced Example
-
-Here's a more comprehensive example showcasing recent additions:
-
-```rust
-use egui_material3::{
-    MaterialButton, MaterialBadge, MaterialToolbar, MaterialBreadcrumbs,
-    MaterialNotification, MaterialTimeline, MaterialTooltip, MaterialTreeView,
-    ButtonVariant, TimelineItem, TreeNode,
-};
-
-impl eframe::App for MyApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ctx, |ui| {
-            // Toolbar with actions
-            ui.add(MaterialToolbar::new()
-                .title("My Application")
-                .add_action("search", || println!("Search"))
-                .add_action("settings", || println!("Settings")));
-
-            // Breadcrumb navigation
-            ui.add(MaterialBreadcrumbs::new()
-                .add_item("Home", || println!("Home"))
-                .add_item("Projects", || println!("Projects"))
-                .add_current("Current Project"));
-
-            // Badge example
-            ui.horizontal(|ui| {
-                ui.add(MaterialBadge::new().value(3).show(ui, |ui| {
-                    ui.add(MaterialButton::new("Messages"));
-                }));
-
-                // Tooltip example
-                MaterialTooltip::new("Click to refresh").show(ui, |ui| {
-                    ui.add(MaterialButton::new("Refresh")
-                        .variant(ButtonVariant::Outlined));
-                });
-            });
-
-            // Notification
-            ui.add(MaterialNotification::new("Update available")
-                .description("Version 2.0 is ready to install")
-                .add_action("Update", || println!("Updating..."))
-                .closable(true));
-
-            // Timeline
-            let events = vec![
-                TimelineItem::new("Project created").with_timestamp("2024-01-01"),
-                TimelineItem::new("First commit").with_timestamp("2024-01-02"),
-                TimelineItem::new("Version 1.0 released").with_timestamp("2024-02-01"),
-            ];
-            ui.add(MaterialTimeline::new(events));
-
-            // TreeView for hierarchical data
-            let tree = vec![
-                TreeNode::new("Root")
-                    .add_child(TreeNode::new("Child 1"))
-                    .add_child(TreeNode::new("Child 2")
-                        .add_child(TreeNode::new("Grandchild"))),
-            ];
-            ui.add(MaterialTreeView::new(tree));
-        });
-    }
-}
-```
-
-## Theme System
-
-The library provides comprehensive Material Design 3 theming capabilities:
-
-### Build-time Theme Inclusion
-
-Themes are automatically included from JSON files during compilation:
-
-```rust
-use egui_material3::theme::{setup_local_theme, load_themes};
-
-// Uses themes from resources/ and examples/ directories automatically
-setup_local_theme(None);
-load_themes();
-```
-
-### Runtime Theme Loading
-
-Load custom themes dynamically:
-
-```rust
-use egui_material3::theme::{setup_local_theme, load_themes};
-
-// Load specific theme file
-setup_local_theme(Some("path/to/my-theme.json"));
-load_themes();
-```
-
-### Theme Modes and Contrast Levels
-
-Dynamically change theme appearance at runtime:
-
-```rust
-use egui_material3::theme::{get_global_theme, update_window_background, ThemeMode, ContrastLevel};
-
-// Switch between light and dark modes
-if let Ok(mut theme) = get_global_theme().lock() {
-    theme.theme_mode = ThemeMode::Dark; // or ThemeMode::Light
-    theme.contrast_level = ContrastLevel::High; // Standard, Medium, or High
-}
-update_window_background(ctx);
-
-// Or toggle mode with a button
-if ui.add(MaterialButton::new("Toggle Dark Mode")).clicked() {
-    if let Ok(mut theme) = get_global_theme().lock() {
-        theme.theme_mode = match theme.theme_mode {
-            ThemeMode::Light => ThemeMode::Dark,
-            ThemeMode::Dark => ThemeMode::Light,
-        };
-    }
-    update_window_background(ctx);
-}
-```
-
-### Component Size Variants
-
-Many components support size variants for different design needs:
-
-```rust
-use egui_material3::{MaterialButton, MaterialChip, ButtonSize, ChipSize};
-
-// Small button for compact UIs
-ui.add(MaterialButton::new("Compact").size(ButtonSize::Small));
-
-// Standard size (default)
-ui.add(MaterialButton::new("Standard"));
-
-// Small chips for tags
-ui.add(MaterialChip::new("Tag").size(ChipSize::Small));
-```
-
-## Available Components
-
-### Input & Selection
-
-- **MaterialButton** - Material Design buttons with multiple variants (filled, outlined, text, elevated, tonal) and size options
-- **MaterialIconButton** - Icon buttons (standard, filled, filled tonal, outlined, toggle)
-- **MaterialCheckbox** - Checkboxes following Material Design guidelines
-- **MaterialSwitch** - Toggle switches
-- **MaterialRadio** / **MaterialRadioGroup** - Radio button groups with list tile support
-- **MaterialSlider** / **MaterialRangeSlider** - Sliders with Material Design styling
-- **MaterialSelect** - Dropdown selection components with menu alignment options
-- **MaterialChip** - Filter, assist, input, and suggestion chips with size variants
-
-### Navigation & Layout
-
-- **MaterialTabs** - Tab navigation (primary and secondary variants)
-- **MaterialDrawer** - Navigation drawers (permanent, dismissible, modal, standard)
-- **MaterialTopAppBar** - App bars and toolbars (standard, center-aligned, medium, large)
-- **MaterialToolbar** - Flexible toolbar component with action items
-- **MaterialBreadcrumbs** - Breadcrumb navigation for hierarchical paths
-- **MaterialMenu** - Context menus and menu items with nested support
-
-### Feedback & Information
-
-- **MaterialDialog** - Modal dialogs and alerts
-- **MaterialSnackbar** - Toast notifications with optional actions
-- **MaterialNotification** - Notification cards with actions and dismissal
-- **MaterialBadge** - Badge indicators for counts and status
-- **MaterialProgress** - Progress indicators (circular and linear)
-- **MaterialTooltip** - Contextual tooltips with rich text support
-- **MaterialActionSheet** - Bottom sheets for action selection
-
-### Data Display
-
-- **MaterialCard2** - Material Design cards (elevated, filled, outlined variants)
-- **MaterialList** - Lists following Material Design patterns with visual density control
-- **MaterialDataTable** - Data tables with sorting, selection, and custom cell content
-- **MaterialSpreadsheet** - Full-featured spreadsheet with DuckDB backend (requires `spreadsheet` feature)
-- **MaterialTimeline** - Timeline component for chronological data
-- **MaterialTreeView** - Hierarchical tree view with expand/collapse
-
-### Media & Content
-
-- **MaterialCarousel** - Carousel for displaying items in a scrollable view with mouse drag support
-- **MaterialImageList** - Image lists with online/offline support and smart caching (standard, masonry, woven variants)
-- **MaterialLayoutGrid** - Grid layout with tile bars
-- **MaterialFab** - Floating Action Buttons (primary, secondary, tertiary, surface, branded)
-
-### Icons & Symbols
-
-- **MaterialIcon** - Material Design icons with font support
-- **MaterialSymbol** - Material Symbols rendering (outlined, rounded, sharp variants)
-
-## Common Patterns
-
-### Building a Complete UI
-
-Combine components to create rich user interfaces:
-
-```rust
-use egui_material3::*;
-
-impl eframe::App for MyApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        // Top app bar
-        egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
-            ui.add(MaterialTopAppBar::new()
-                .title("My App")
-                .add_action("notifications", |ui| {
-                    // Badge on icon button
-                    MaterialBadge::new().value(5).show(ui, |ui| {
-                        ui.add(MaterialIconButton::new("notifications"));
-                    });
-                }));
-        });
-
-        // Navigation drawer
-        egui::SidePanel::left("drawer").show(ctx, |ui| {
-            ui.add(MaterialDrawer::new()
-                .add_item("Home", "home", || println!("Home"))
-                .add_item("Settings", "settings", || println!("Settings")));
-        });
-
-        // Main content
-        egui::CentralPanel::default().show(ctx, |ui| {
-            // Action buttons with tooltips
-            ui.horizontal(|ui| {
-                MaterialTooltip::new("Create new item").show(ui, |ui| {
-                    if ui.add(MaterialButton::new("New")
-                        .variant(ButtonVariant::Filled)).clicked() {
-                        // Show action sheet
-                        self.show_action_sheet = true;
-                    }
-                });
-            });
-
-            // Data display with cards
-            ui.add(MaterialCard2::elevated()
-                .show(ui, |ui| {
-                    ui.heading("Recent Activity");
-                    ui.add(MaterialTimeline::new(self.recent_events.clone()));
-                }));
-
-            // Notifications
-            if self.has_updates {
-                ui.add(MaterialNotification::new("Update available")
-                    .add_action("Install", || self.install_update())
-                    .closable(true));
+            if ui.add(MaterialButton::filled("Save").leading_icon("check")).clicked() {
+                // ...
             }
         });
-
-        // Bottom action sheet
-        if self.show_action_sheet {
-            ui.add(MaterialActionSheet::new()
-                .add_action("Create Document", || println!("Document"))
-                .add_action("Create Folder", || println!("Folder"))
-                .on_dismiss(|| self.show_action_sheet = false));
-        }
-
-        // FAB (Floating Action Button)
-        egui::Area::new("fab")
-            .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-16.0, -16.0))
-            .show(ctx, |ui| {
-                if ui.add(MaterialFab::primary().icon("add")).clicked() {
-                    println!("FAB clicked");
-                }
-            });
     }
 }
 ```
 
-### Form with Validation
+The same program lives in [`examples/quickstart.rs`](examples/quickstart.rs):
 
-Create forms with Material components:
+```sh
+cargo run --example quickstart
+```
+
+The Material Symbols font ships in this repository as
+[`resources/MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf`](resources/). Copy it into your
+project, or download it from [Google Fonts](https://fonts.google.com/icons).
+
+## Theming
+
+![Six bundled themes rendered with the same widgets: three in light mode, three in dark mode](docs/images/themes.png)
+
+A theme is the JSON file the
+[Material Theme Builder](https://material-foundation.github.io/material-theme-builder/) exports
+(*Export → JSON*). It holds light, dark and medium/high-contrast schemes generated from one
+seed color. The repository includes seven of them in [`resources/`](resources/).
 
 ```rust
-ui.vertical(|ui| {
-    ui.label("User Information");
+use egui_material3::theme::{
+    apply_theme, load_theme_from_json_str, load_themes, set_contrast_level, set_theme_mode,
+    setup_local_theme, ContrastLevel, ThemeMode,
+};
 
-    // Text inputs with validation
-    ui.add(MaterialTextField::new(&mut self.name)
-        .label("Full Name")
-        .required(true));
+// Read a theme file at startup...
+setup_local_theme(Some("assets/my-theme.json"));
+load_themes();
 
-    // Selection controls
-    ui.add(MaterialSelect::new(&mut self.country)
+// ...or compile it into the binary.
+load_theme_from_json_str(include_str!("../assets/my-theme.json")).unwrap();
+
+// Switch mode and contrast at any time, then re-apply to egui's visuals.
+set_theme_mode(ThemeMode::Dark); // Light, Dark, or Auto (follows the OS)
+set_contrast_level(ContrastLevel::High); // Normal, Medium, High
+apply_theme(ctx, None::<fn() -> ThemeMode>);
+```
+
+`apply_theme` maps the scheme onto egui's own visuals (panels, windows, selection, text
+cursor), so plain egui widgets match the Material components next to them.
+
+To use a theme color in your own painting, look it up by its Material role name:
+
+```rust
+use egui_material3::get_global_color;
+
+let fill = get_global_color("primaryContainer");
+let text = get_global_color("onPrimaryContainer");
+```
+
+## Icons
+
+Icons come from the [Material Symbols](https://fonts.google.com/icons) font registered in the
+quick start. Every icon parameter takes the icon's name, as listed on Google Fonts:
+
+```rust
+ui.add(MaterialIconButton::filled("edit"));
+ui.add(MaterialButton::filled("Upload").leading_icon("upload"));
+ui.add(MaterialIcon::new("favorite").size(32.0));
+```
+
+Strings that are not a known icon name (a glyph such as `'\u{e3c9}'`, an emoji, plain text)
+are drawn as given, so code that passes glyphs keeps working. To paint an icon yourself, get
+its glyph with `material_symbol::material_symbol_text("edit")`.
+
+## Components
+
+Every image below is generated by
+[`examples/screenshots.rs`](examples/screenshots.rs). Its source shows the full code for
+each scene.
+
+### Buttons
+
+![Filled, tonal, elevated, outlined and text buttons; icon buttons; floating action buttons](docs/images/buttons.png)
+
+```rust
+ui.add(MaterialButton::filled("Filled"));
+ui.add(MaterialButton::filled_tonal("Tonal"));
+ui.add(MaterialButton::outlined("Next").trailing_icon("arrow_forward"));
+ui.add(MaterialIconButton::toggle("bookmark", &mut self.saved));
+ui.add(MaterialFab::primary().icon("edit").text("Compose").size(FabSize::Extended));
+```
+
+`MaterialButton`, `MaterialIconButton` (standard, filled, tonal, outlined, toggle), `MaterialFab`
+(surface, primary, secondary, tertiary, branded; small, regular, large, extended).
+
+### Selection controls
+
+![Checkboxes, radio buttons, switches and sliders](docs/images/selection.png)
+
+```rust
+ui.add(MaterialCheckbox::new(&mut self.wifi, "Wi-Fi"));
+ui.add(MaterialRadio::new(&mut self.size, Size::Medium, "Medium"));
+ui.add(MaterialSwitch::new(&mut self.airplane).text("Airplane mode"));
+ui.add(MaterialSlider::new(&mut self.volume, 0.0..=100.0).step(10.0));
+ui.add(MaterialRangeSlider::new(&mut self.price, 0.0..=100.0));
+```
+
+`MaterialCheckbox` (with indeterminate state), `MaterialRadio`, `MaterialRadioGroup`,
+`RadioListTile`, `MaterialSwitch`, `MaterialSlider`, `MaterialRangeSlider`.
+
+### Chips
+
+![Filter, assist, input and suggestion chips](docs/images/chips.png)
+
+```rust
+ui.add(MaterialChip::filter("Vegetarian", &mut self.vegetarian));
+ui.add(assist_chip("Add to calendar").leading_icon("event"));
+ui.add(input_chip("Ada Lovelace").removable(true));
+ui.add(suggestion_chip("Sounds good"));
+```
+
+### Text fields and selects
+
+![Filled and outlined text fields with icons, error and helper text, and dropdown selects](docs/images/text-fields.png)
+
+```rust
+ui.add(MaterialInput::filled(&mut self.name).label("Full name").leading_icon("person"));
+ui.add(MaterialInput::outlined(&mut self.password).label("Password").password(true));
+ui.add(
+    MaterialSelect::new(&mut self.country)
         .label("Country")
-        .options(vec!["USA", "UK", "Canada"]));
-
-    // Checkboxes for preferences
-    ui.add(MaterialCheckbox::new(&mut self.newsletter,
-        "Subscribe to newsletter"));
-
-    ui.add(MaterialCheckbox::new(&mut self.terms,
-        "I agree to the terms"));
-
-    // Action buttons
-    ui.horizontal(|ui| {
-        if ui.add(MaterialButton::new("Submit")
-            .variant(ButtonVariant::Filled)
-            .enabled(self.terms)).clicked() {
-            self.submit_form();
-        }
-
-        ui.add(MaterialButton::new("Cancel")
-            .variant(ButtonVariant::Text));
-    });
-});
+        .option(0, "Canada")
+        .option(1, "Korea"),
+);
 ```
 
-## Optional Icon & Emoji Collections
+### Cards
 
-The library provides three comprehensive SVG collections as optional features. Each can be enabled independently:
-
-- **Solar Icons** (`svg_solar`) - ~1,200 UI/UX icons with variants
-- **Noto Emoji** (`svg_noto`) - ~3,600 Google emojis with skin tone and gender variants
-- **Twemoji** (`svg_twemoji`) - ~3,700 Twitter emoji
-
-### Feature Configuration
-
-Choose the collections you need:
-
-```toml
-[dependencies]
-# Enable individual collections (recommended - smaller binary size)
-egui-material3 = { version = "...", features = ["svg_solar"] }
-
-# Or enable specific combinations
-egui-material3 = { version = "...", features = ["svg_solar", "svg_noto"] }
-
-# Or enable all collections
-egui-material3 = { version = "...", features = ["svg_emoji"] }
-```
-
-### Usage
-
-Icons and emojis are accessible through HashMaps with O(1) lookup:
+![Elevated, filled and outlined cards with header, media, text and actions](docs/images/cards.png)
 
 ```rust
-use egui_material3::svg_emoji::{SOLAR_ICONS, NOTO_EMOJIS, TWEMOJI};
-
-// Access Solar icons (requires svg_solar feature)
-if let Some(svg) = SOLAR_ICONS.get("home") {
-    // Use SVG data for rendering
-}
-
-// Access Noto emoji (requires svg_noto feature)
-// Filename format: "emoji_u" + unicode codepoint
-if let Some(svg) = NOTO_EMOJIS.get("emoji_u1f600") {
-    // 😀 Grinning face emoji
-}
-
-// Access Twemoji (requires svg_twemoji feature)
-// Filename format: unicode codepoint
-if let Some(svg) = TWEMOJI.get("1f600") {
-    // 😀 Grinning face emoji
-}
+ui.add(
+    MaterialCard2::elevated()
+        .header("Elevated", Some("Card subtitle"))
+        .media_area(|ui| { /* image or illustration */ })
+        .content(|ui| { ui.label("Group related content and actions."); })
+        .actions(|ui| {
+            ui.add(MaterialButton::filled_tonal("Open"));
+            ui.add(MaterialButton::text("Share"));
+        }),
+);
 ```
 
-**Note**: SVG files are embedded at compile time when features are enabled. If building from crates.io (not git), files are automatically downloaded during build.
+A card fills the width of a vertical layout and is 280pt wide in a horizontal one; set
+`.width(..)` to choose. Its height follows its content.
 
-## Features
+### Lists
 
-### OnDemand Feature
-
-Enable online image support for `MaterialImageList`:
-
-```toml
-[dependencies]
-egui-material3 = { version = "...", features = ["ondemand"] }
-```
-
-The `MaterialImageList` component supports multiple image sources:
+![Single-line navigation list with a selected item, and a two-line list with dividers](docs/images/lists.png)
 
 ```rust
-use egui_material3::image_list;
-
-// Local image files
-ui.add(image_list()
-    .columns(3)
-    .item_spacing(8.0)
-    .items_from_paths(glob::glob("resources/*.png")?));
-
-// Online images (requires 'ondemand' feature)
-ui.add(image_list()
-    .columns(4)
-    .item_spacing(8.0)
-    .items_from_urls(vec![
-        "https://example.com/image1.jpg".to_string(),
-        "https://example.com/image2.png".to_string(),
-    ]));
-
-// Embedded images from byte arrays
-ui.add(image_list()
-    .columns(2)
-    .item_spacing(8.0)
-    .items_from_bytes(vec![
-        include_bytes!("image1.png").to_vec(),
-        include_bytes!("image2.png").to_vec(),
-    ]));
+ui.add(
+    MaterialList::new()
+        .dividers(true)
+        .item(ListItem::new("Inbox").leading_icon("inbox").trailing_text("24"))
+        .item(ListItem::new("Starred").leading_icon("star").selected(true))
+        .item(
+            ListItem::new("Grace Hopper")
+                .secondary_text("Compiler review at 3pm?")
+                .trailing_text("10:24"),
+        ),
+);
 ```
 
-Key capabilities:
-- **Smart caching**: Downloaded images cached locally with correct file extensions
-- **Format detection**: Automatically detects PNG, JPEG, GIF, and WebP formats
-- **Efficient loading**: Images downloaded once and reused from cache
-- **Performance optimized**: UI repaints only when new images available
-- **Error handling**: Graceful fallback with visual indicators for failed loads
+### Data table
 
-### Spreadsheet Feature
-
-Enable spreadsheet components with DuckDB backend:
-
-```toml
-[dependencies]
-egui-material3 = { version = "...", features = ["spreadsheet"] }
-```
-
-The spreadsheet feature provides:
-
-- **MaterialSpreadsheet** - Full-featured spreadsheet widget with DuckDB backend
-- **Column types**: Text, Integer, Real, Boolean
-- **File formats**: Import/export CSV, Excel (xls/xlsx), Parquet formats
-- **Async loading**: Background data loading with progress indicators
-- **Data manipulation**: Full SQL query support via DuckDB
+![Sortable data table with row selection](docs/images/data-table.png)
 
 ```rust
-use egui_material3::{MaterialSpreadsheet, SpreadsheetDataModel, ColumnDef, ColumnType};
-
-// Create spreadsheet with column definitions
-let columns = vec![
-    ColumnDef { name: "Name".to_string(), col_type: ColumnType::Text, width: 150.0 },
-    ColumnDef { name: "Age".to_string(), col_type: ColumnType::Integer, width: 80.0 },
-    ColumnDef { name: "Score".to_string(), col_type: ColumnType::Real, width: 100.0 },
-];
-
-let mut model = SpreadsheetDataModel::new("my_table", columns)?;
-
-// Import data from CSV/Excel/Parquet
-model.import_file("data.csv", FileFormat::Csv)?;
-
-// Display in UI
-ui.add(MaterialSpreadsheet::new(&mut model));
+ui.add(
+    data_table()
+        .sortable_column("Dessert", 220.0, false)
+        .sortable_column("Calories", 110.0, true)
+        .allow_selection(true)
+        .row(|r| r.cell("Frozen yogurt").cell("159"))
+        .row(|r| r.cell("Eclair").cell("262")),
+);
 ```
+
+Supports sorting, selection, sticky headers, per-row expandable drawers, custom cell widgets
+and a progress bar. [`examples/nobel_prizes_example.rs`](examples/nobel_prizes_example.rs) loads
+a real dataset into it.
+
+### Navigation
+
+![Center-aligned top app bar, primary tabs with icons, secondary tabs, and breadcrumbs](docs/images/navigation.png)
+
+```rust
+ui.add(
+    MaterialTopAppBar::center_aligned("Top app bar")
+        .navigation_icon("arrow_back", || {})
+        .action_icon("more_vert", || {}),
+);
+ui.add(
+    MaterialTabs::primary(&mut self.tab)
+        .tab_with_icon("Flights", "flight")
+        .tab_with_icon("Trips", "luggage"),
+);
+ui.add(breadcrumbs().item("Home").item("Products").active_item("Laptops"));
+```
+
+Also: `MaterialDrawer` (permanent, dismissible, modal; see the dashboard at the top),
+`MaterialToolbar`, `MaterialMenu`.
+
+### Progress and badges
+
+![Circular and linear progress indicators, and badges on icon buttons](docs/images/feedback.png)
+
+```rust
+ui.add(MaterialProgress::circular().value(0.7));
+ui.add(MaterialProgress::linear().value(0.3).buffer(0.6));
+
+let bell = ui.add(MaterialIconButton::standard("notifications"));
+badge("99+").color(BadgeColor::Error).draw_on(ui, bell.rect, BadgePosition::TopRight);
+```
+
+Also: `MaterialSnackbar`, `MaterialNotification`, `MaterialTooltip`, `MaterialActionSheet`.
+
+### Dialogs
+
+![Dark-mode confirmation dialog with an icon, supporting text and two actions](docs/images/dialog.png)
+
+```rust
+dialog("delete_dialog", "Delete 3 files?", &mut self.dialog_open)
+    .icon("delete")
+    .content(|ui, _| { ui.label("These files will be moved to the trash."); })
+    .action("Cancel", || {})
+    .primary_action("Delete", || {})
+    .show(ctx);
+```
+
+### Timeline
+
+![Alternating timeline with timestamps and an icon dot, and a single-column timeline with wrapped text](docs/images/timeline.png)
+
+```rust
+ui.add(
+    MaterialTimeline::new()
+        .position(TimelinePosition::Alternate)
+        .item(
+            TimelineItem::new()
+                .content("Order placed")
+                .opposite_content("09:30")
+                .dot(TimelineDot::new().color(TimelineDotColor::Primary)),
+        )
+        .item(
+            TimelineItem::new()
+                .content("Out for delivery")
+                .opposite_content("14:40")
+                .dot(TimelineDot::new().icon("local_shipping").size(28.0)),
+        ),
+);
+```
+
+Positions: `Right` (default), `Left`, `Alternate`, `AlternateReverse`. Long content wraps
+and the row grows to fit.
+
+### Tree view
+
+![Expandable file tree](docs/images/tree-view.png)
+
+```rust
+let items = vec![TreeViewItem::new("src", "src").icon("folder").children(vec![
+    TreeViewItem::new("lib", "lib.rs").icon("description"),
+])];
+ui.add(MaterialTreeView::new(&items, &mut self.tree_state));
+```
+
+### Full component list
+
+| Category | Components |
+| --- | --- |
+| Actions | `MaterialButton`, `MaterialIconButton`, `MaterialFab`, `MaterialActionSheet` |
+| Selection | `MaterialCheckbox`, `MaterialRadio`, `MaterialRadioGroup`, `RadioListTile`, `MaterialSwitch`, `MaterialSlider`, `MaterialRangeSlider`, `MaterialChip`, `MaterialSelect` |
+| Text input | `MaterialInput` (filled, outlined) |
+| Containment | `MaterialCard2`, `MaterialDialog`, `MaterialList`, `MaterialLayoutGrid` |
+| Navigation | `MaterialTopAppBar`, `MaterialTabs`, `MaterialDrawer`, `MaterialToolbar`, `MaterialBreadcrumbs`, `MaterialMenu` |
+| Communication | `MaterialBadge`, `MaterialProgress`, `MaterialSnackbar`, `MaterialNotification`, `MaterialTooltip` |
+| Data | `MaterialDataTable`, `MaterialTreeView`, `MaterialTimeline`, `MaterialDashCounter`, `MaterialSpreadsheet` (feature `spreadsheet`) |
+| Media | `MaterialImageList` (standard, masonry, woven), `MaterialCarousel`, `MaterialIcon` |
+
+Each component's builder methods are documented on [docs.rs](https://docs.rs/egui-material3).
+[`egui_material3::mvvm`](https://docs.rs/egui-material3/latest/egui_material3/mvvm/) adds
+optional reactive state helpers (`ValState`, `RefState`, `ViewModel`).
+
+## Optional features
+
+| Feature | Adds |
+| --- | --- |
+| `ondemand` | Loading `MaterialImageList` items from URLs (with an on-disk cache), and downloading Google Fonts named in `setup_google_fonts`. |
+| `spreadsheet` | `MaterialSpreadsheet`: an editable grid backed by SQLite (`rusqlite` natively, `diesel` on wasm) with CSV and Excel import/export. |
+| `svg_solar` | ~1,200 Solar icons as embedded SVG (~5 MB). |
+| `svg_noto` | ~3,600 Noto emoji as embedded SVG (~36 MB). |
+| `svg_twemoji` | ~3,700 Twemoji emoji as embedded SVG (~17 MB). |
+| `svg_emoji` | All three SVG sets, and the `svg_emoji` module that exposes them. |
+
+```sh
+cargo add egui-material3 --features ondemand,spreadsheet
+```
+
+Image lists accept local paths, URLs (with `ondemand`) or raw bytes:
+
+```rust
+ui.add(
+    image_list()
+        .columns(3)
+        .item_spacing(8.0)
+        .item("Architecture", "assets/building.png")
+        .items_from_urls(["https://example.com/photo.jpg"]),
+);
+```
+
+With `svg_emoji` enabled, the SVG sets are lookup tables keyed by name or codepoint:
+
+```rust
+use egui_material3::svg_emoji::{NOTO_EMOJIS, SOLAR_ICONS, TWEMOJI};
+
+let home = SOLAR_ICONS.get("home");
+let grin = NOTO_EMOJIS.get("emoji_u1f600"); // 😀
+let grin = TWEMOJI.get("1f600");
+```
+
+The SVG sets are downloaded during the build when you depend on the crates.io release.
 
 ## Examples
 
-The crate includes comprehensive examples demonstrating all components:
+| Command | What it shows |
+| --- | --- |
+| `cargo run --example quickstart` | The quick start above. |
+| `cargo run --example stories` | Interactive gallery: one window per component with live controls, plus a theme editor. |
+| `cargo run --example widget_gallery_example` | All core widgets on one page, with theme mode and contrast switches. |
+| `cargo run --example nobel_prizes_example` | Data table over a real dataset. |
+| `cargo run --example mvvm_counter_example` | MVVM state helpers, minimal. |
+| `cargo run --example mvvm_todo_example` | MVVM state helpers in a todo app. |
+| `cargo run --example svg_icon_demo --features svg_emoji` | Browsing the SVG icon and emoji sets. |
+| `cargo run --example screenshots` | Regenerates every image in this README into `docs/images/`. |
+| `cd examples/ondemand && cargo run` | Image lists loading from URLs. |
+| `cd examples/package && cargo run` | A standalone app with its own bundled font and theme. |
 
-```bash
-# Complete showcase of all Material components with theme switching
-cargo run --example widget_gallery_example
-
-# Real-world data table implementation with Nobel Prize data
-cargo run --example nobel_prizes_example
-
-# Interactive component gallery (recommended for exploration)
-cargo run --example stories
-
-# SVG icon demonstration (requires svg_solar feature)
-cargo run --example svg_icon_demo --features svg_solar
-```
-
-### Stories Example - Component Explorer
-
-The `stories` example provides an interactive gallery with individual showcases for each component:
-
-**Input & Selection**: actionsheet, button, checkbox, chips, iconbutton, radio, select, slider, switch
-**Navigation**: breadcrumbs, drawer, menu, tabs, toolbar, topappbar, treeview
-**Feedback**: badge, dialog, notification, progress, snackbar, tooltip
-**Data Display**: card2, datatable, list, spreadsheet, timeline
-**Media**: carousel, imagelist, layoutgrid, svgemoji, symbol
-
-Each story window demonstrates component variants, states, and common usage patterns.
-
-### Standalone Examples
-
-```bash
-# OnDemand example - demonstrates online image loading
-cd examples/ondemand && cargo run
-
-# Package example - standalone deployable app with bundled resources
-cd examples/package && cargo run
-```
-
-### Running with Features
-
-```bash
-# Run with spreadsheet support
-cargo run --example stories --features spreadsheet
-
-# Run with all SVG icon collections
-cargo run --example stories --features svg_emoji
-
-# Run with specific features
-cargo run --example stories --features "ondemand,svg_solar"
-```
-
-## Documentation
-
-- [API Documentation](https://docs.rs/egui-material3)
-- [Material Design 3 Guidelines](https://m3.material.io/)
-- [Examples](./examples/)
+Add `--features spreadsheet` to `stories` to include the spreadsheet window.
 
 ## Contributing
 
-Contributions are welcome! Please check the [issues](https://github.com/nikescar/egui-material3/issues) for open tasks or create a new one.
+Issues and pull requests are welcome at
+[github.com/nikescar/egui-material3](https://github.com/nikescar/egui-material3/issues).
+If you change how a component looks, run `cargo run --example screenshots` and commit the
+updated images with your change.
+
+See also [CHANGELOG.md](CHANGELOG.md), [TROUBLESHOOT.md](TROUBLESHOOT.md) and
+[CREDITS.md](CREDITS.md).
 
 ## License
 
-Licensed under either of:
+Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-Apache-2.0](LICENSE-Apache-2.0) or http://www.apache.org/licenses/LICENSE-2.0)
-- MIT license ([LICENSE-MIT](LICENSE-MIT) or http://opensource.org/licenses/MIT)
+- Apache License, Version 2.0 ([LICENSE-Apache-2.0](LICENSE-Apache-2.0))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
 
 at your option.
-
----
-
-<details markdown>
-<summary>Development Notes</summary>
-
-## Todos
-
-* SVG sprite support
-* Bump egui_extras to match resvg version (currently using patched 0.47)
-* Additional component variants
-* Performance optimizations for large datasets
-
-</details>
