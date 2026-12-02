@@ -13,6 +13,11 @@
 //! layers, motion durations, easings and springs, component sizes) come from
 //! the Jetpack Compose `material3` token files; see [`tokens`].
 //!
+//! ![A dashboard built with egui-material3](https://raw.githubusercontent.com/nikescar/egui-material3/main/docs/images/hero-light.png)
+//!
+//! The [README](https://github.com/nikescar/egui-material3#readme) has a screenshot and a
+//! snippet for every component group.
+//!
 //! ## Features
 //!
 //! - **Material 3 components**: buttons, icon buttons, FABs and the FAB menu,
@@ -163,10 +168,16 @@
 //! ## Examples
 //!
 //! ```bash
+//! cargo run --example quickstart                                        # the quick start above
 //! cargo run --example stories --features spreadsheet,svg,system-theme   # the component gallery
 //! cargo run --example widget_gallery_example
 //! cargo run --example nobel_prizes_example
 //! ```
+
+/// The README's Rust snippets, compiled as doctests so they cannot drift from the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
 
 pub mod a11y;
 pub mod actionsheet;
