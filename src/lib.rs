@@ -1,43 +1,60 @@
+// ============================================================================
+// Module:       egui-material3 (library crate root)
+// Description:  Crate root: module tree and the public re-exports of every component.
+//
+// Dependencies: eframe, egui; self::spreadsheet
+// ============================================================================
+
 //! # egui-material3
 //!
-//! [Material Design 3](https://m3.material.io/) components for [egui](https://github.com/emilk/egui).
-//! Every component takes its colors from a Material theme, so the whole UI follows
-//! light/dark mode and any theme exported from the
-//! [Material Theme Builder](https://material-foundation.github.io/material-theme-builder/).
+//! Material Design 3 components for [egui](https://github.com/emilk/egui),
+//! with per-context theming, the Material type scale and Material Symbols
+//! icons. Token values (colour roles, type scale, shapes, elevation, state
+//! layers, motion durations, easings and springs, component sizes) come from
+//! the Jetpack Compose `material3` token files; see [`tokens`].
 //!
-//! ![Dashboard built with egui-material3](https://raw.githubusercontent.com/nikescar/egui-material3/main/docs/images/hero-light.png)
+//! ![A dashboard built with egui-material3](https://raw.githubusercontent.com/nikescar/egui-material3/main/docs/images/hero-light.png)
 //!
 //! The [README](https://github.com/nikescar/egui-material3#readme) has a screenshot and a
 //! snippet for every component group.
 //!
-//! ## Quick start
+//! ## Features
 //!
-//! ```sh
-//! cargo add egui-material3
-//! ```
+//! - **Material 3 components**: buttons, icon buttons, FABs and the FAB menu,
+//!   chips, selection controls, sliders, text, number and select fields,
+//!   search, menus, dialogs, sheets, snackbars, tooltips, banners, lists,
+//!   cards, carousels, navigation, app bars, toolbars, pickers, progress and
+//!   loading indicators (see [Components](#components)).
+//! - **Per-context themes**: each egui context holds its own
+//!   [`MaterialTheme`], light or dark, at Normal, Medium or High contrast,
+//!   from Compose's baseline scheme or a Material Theme Builder export, with
+//!   theme-derived success and warning colours.
+//! - **Motion** from Compose's durations, easings and springs, and a
+//!   per-context [reduced-motion](tokens::motion#reduced-motion) flag.
+//! - **Typography and icons**: bundled Roboto and Material Symbols, installed
+//!   with [`fonts::install`]; glyphs from app fonts as icons
+//!   ([`Icon::glyph`]); optional SVG icons and emoji collections.
+//! - **Desktop density**: dense controls, 28 and 24 dp text fields, a 36 dp
+//!   search bar, and virtualised lists and grids.
+//! - **Accessibility**: AccessKit roles, names and states, keyboard focus and
+//!   the Material focus ring; right-to-left layouts.
+//!
+//! ## Quick start
 //!
 //! ```rust,no_run
 //! use eframe::egui;
-//! use egui_material3::{
-//!     theme::{apply_theme, load_fonts, load_themes, setup_local_fonts_from_bytes,
-//!             setup_local_theme, ThemeMode},
-//!     MaterialButton, MaterialCheckbox, MaterialSlider,
-//! };
+//! use egui_material3::{fonts, MaterialButton, MaterialCheckbox, MaterialSwitch, MaterialTheme};
 //!
-//! fn main() -> eframe::Result {
+//! fn main() -> eframe::Result<()> {
 //!     eframe::run_native(
-//!         "My app",
+//!         "Material 3",
 //!         eframe::NativeOptions::default(),
 //!         Box::new(|cc| {
-//!             // Material Symbols font, used by icon names such as "check".
-//!             setup_local_fonts_from_bytes(
-//!                 "MaterialSymbolsOutlined",
-//!                 include_bytes!("../resources/MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf"),
-//!             );
-//!             setup_local_theme(None); // None = built-in default theme
-//!             load_fonts(&cc.egui_ctx);
-//!             load_themes();
-//!             apply_theme(&cc.egui_ctx, None::<fn() -> ThemeMode>);
+//!             // Roboto at the type scale's weights, Material Symbols, and the
+//!             // type scale mapped into egui's text styles.
+//!             fonts::install(&cc.egui_ctx);
+//!             // Compose's baseline light scheme for this context's widgets.
+//!             MaterialTheme::set(&cc.egui_ctx, MaterialTheme::baseline(false));
 //!             Ok(Box::<App>::default())
 //!         }),
 //!     )
@@ -46,91 +63,148 @@
 //! #[derive(Default)]
 //! struct App {
 //!     checked: bool,
-//!     volume: f32,
+//!     wifi: bool,
 //! }
 //!
 //! impl eframe::App for App {
-//!     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-//!         egui::CentralPanel::default().show(ctx, |ui| {
-//!             ui.add(MaterialCheckbox::new(&mut self.checked, "Email notifications"));
-//!             ui.add(MaterialSlider::new(&mut self.volume, 0.0..=100.0).text("Volume"));
-//!             if ui.add(MaterialButton::filled("Save").leading_icon("check")).clicked() {
+//!     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+//!         egui::CentralPanel::default().show(ui, |ui| {
+//!             if ui.add(MaterialButton::filled("Save")).clicked() {
 //!                 // ...
 //!             }
+//!             ui.add(MaterialCheckbox::new(&mut self.checked, "Remember me"));
+//!             ui.add(MaterialSwitch::new(&mut self.wifi).text("Wi-Fi"));
 //!         });
 //!     }
 //! }
 //! ```
 //!
-//! ## Theming
+//! ## Themes
 //!
-//! A theme is the JSON file exported by the Material Theme Builder. Load it from disk with
-//! [`theme::setup_local_theme`] + [`theme::load_themes`], or embed it with
-//! [`theme::load_theme_from_json_str`]. Change the mode and contrast at runtime with
-//! [`theme::set_theme_mode`] and [`theme::set_contrast_level`], then call
-//! [`theme::apply_theme`] so egui's own visuals match.
+//! [`MaterialTheme::set`] gives a context's widgets their colours.
+//! [`theme::apply_theme_context`] also themes egui's visuals and the type
+//! scale, and switches light/dark mode and contrast at runtime:
 //!
-//! ```rust,ignore
-//! use egui_material3::theme::{apply_theme, set_theme_mode, ThemeMode};
+//! ```rust
+//! use egui_material3::theme::{
+//!     apply_theme_context, theme_context_of, update_window_background, ContrastLevel, ThemeMode,
+//! };
 //!
-//! set_theme_mode(ThemeMode::Dark); // Light, Dark, or Auto (follows the OS)
-//! apply_theme(ctx, None::<fn() -> ThemeMode>);
+//! # egui::__run_test_ctx(|ctx| {
+//! let mut settings = theme_context_of(ctx);
+//! settings.theme_mode = ThemeMode::Dark;
+//! settings.contrast_level = ContrastLevel::High;
+//! apply_theme_context(ctx, &settings, None::<fn() -> ThemeMode>);
+//! update_window_background(ctx);
+//! # });
 //! ```
 //!
-//! Use [`get_global_color`] with a Material role name (`"primary"`, `"surfaceContainer"`,
-//! `"onSurfaceVariant"`, ...) to paint your own UI in theme colors.
+//! A Theme Builder export loads with [`MaterialTheme::from_theme_file`], or
+//! through [`theme::setup_local_theme`] and [`theme::load_themes`]. Custom
+//! widgets read colours with `MaterialTheme::of(ctx).color(ColorRole::Primary)`
+//! and the [`paint`] helpers.
 //!
-//! ## Icons
+//! ### Reduced motion
 //!
-//! Icons come from the Material Symbols font. Every icon parameter takes the icon name
-//! (`"add"`, `"favorite"`); strings that are not a known name are drawn as given. See
-//! [`material_symbol::resolve_icon`] and [`material_symbol::material_symbol_text`].
+//! [`MaterialTheme::set_reduce_motion`] makes every animation in the crate
+//! jump to its end state, in that context only:
+//!
+//! ```rust
+//! use egui_material3::MaterialTheme;
+//!
+//! # egui::__run_test_ctx(|ctx| {
+//! MaterialTheme::set_reduce_motion(ctx, true);
+//! # });
+//! ```
+//!
+//! ### Migrating from the global theme API
+//!
+//! Earlier releases kept one process-wide theme. The functions of that API
+//! ([`get_global_color`], [`get_global_color_role`], [`get_global_theme`],
+//! [`update_global_theme`], and `theme::set_theme_mode`, `get_theme_mode`,
+//! `set_contrast_level`, `get_contrast_level`) still compile, deprecated:
+//! they read or change the process-wide default, which only contexts without
+//! a theme of their own follow. Their replacements:
+//!
+//! | Before | Now |
+//! |---|---|
+//! | `get_global_color("primary")`, `get_global_color_role(role)` | `MaterialTheme::of(ctx).color(ColorRole::Primary)` |
+//! | `get_global_theme()` | `theme_context_of(ctx)` or `MaterialTheme::of(ctx)` |
+//! | `update_global_theme(settings)` | `apply_theme_context(ctx, &settings, ..)`, or `MaterialTheme::set(ctx, theme)` |
+//! | `set_theme_mode` / `set_contrast_level` | change `theme_context_of(ctx)` and pass it to `apply_theme_context` |
+//! | `get_theme_mode` / `get_contrast_level` | `theme_context_of(ctx).theme_mode` / `.contrast_level` |
+//! | `setup_local_fonts` and `load_fonts` for the symbol font | [`fonts::install`] |
 //!
 //! ## Components
 //!
-//! | Category | Components |
-//! | --- | --- |
-//! | Actions | [`MaterialButton`], [`MaterialIconButton`], [`MaterialFab`], [`MaterialActionSheet`] |
-//! | Selection | [`MaterialCheckbox`], [`MaterialRadio`], [`MaterialRadioGroup`], [`RadioListTile`], [`MaterialSwitch`], [`MaterialSlider`], [`MaterialRangeSlider`], [`MaterialChip`], [`MaterialSelect`] |
-//! | Text input | [`MaterialInput`] |
-//! | Containment | [`MaterialCard2`], [`MaterialDialog`], [`MaterialList`], [`MaterialLayoutGrid`] |
-//! | Navigation | [`MaterialTopAppBar`], [`MaterialTabs`], [`MaterialDrawer`], [`MaterialToolbar`], [`MaterialBreadcrumbs`], [`MaterialMenu`] |
-//! | Communication | [`MaterialBadge`], [`MaterialProgress`], [`MaterialSnackbar`], [`MaterialNotification`], [`MaterialTooltip`] |
-//! | Data | [`MaterialDataTable`], [`MaterialTreeView`], [`MaterialTimeline`], [`MaterialDashCounter`], `MaterialSpreadsheet` (feature `spreadsheet`) |
-//! | Media | [`MaterialImageList`], [`MaterialCarousel`], [`MaterialIcon`] |
+//! | Group | Components |
+//! |---|---|
+//! | Buttons | [`MaterialButton`], [`MaterialIconButton`], [`MaterialFab`], [`FabMenu`], [`ButtonGroup`], [`SplitButton`], [`SegmentedButton`] |
+//! | Selection | [`MaterialCheckbox`], [`MaterialRadio`], [`MaterialRadioGroup`], [`MaterialSwitch`], [`MaterialSlider`], [`MaterialRangeSlider`], [`MaterialChip`] |
+//! | Text input | [`MaterialInput`], [`MaterialNumberField`], [`MaterialSelect`], [`search::MaterialSearch`] |
+//! | Pickers | [`date_picker::DatePicker`], [`date_picker::DatePickerDialog`], [`date_picker::DockedDatePicker`], [`time_picker::TimePicker`] |
+//! | Menus | [`MaterialMenu`] (submenus, custom content, context menus) |
+//! | Navigation | [`NavigationBar`], [`NavigationRail`], [`MaterialDrawer`], [`MaterialTabs`], [`MaterialBreadcrumbs`] |
+//! | App bars and toolbars | [`MaterialTopAppBar`], [`MaterialBottomAppBar`], [`MaterialToolbar`], [`MaterialFloatingToolbar`] |
+//! | Containment | [`MaterialCard2`], [`MaterialDialog`], [`FullScreenDialog`], [`BottomSheet`], [`SideSheet`], [`MaterialActionSheet`], [`MaterialDivider`] |
+//! | Communication | [`MaterialSnackbar`], [`SnackbarHost`], [`MaterialTooltip`], [`RichTooltip`], [`MaterialBanner`], [`MaterialNotification`], [`MaterialBadge`], [`MaterialProgress`], [`LoadingIndicator`] |
+//! | Lists and data | [`MaterialList`], [`MaterialDataTable`], [`MaterialTreeView`], [`MaterialTimeline`], [`MaterialDashCounter`], `MaterialSpreadsheet` (`spreadsheet` feature) |
+//! | Media and layout | [`MaterialCarousel`], [`MaterialImageList`], [`MaterialLayoutGrid`] |
+//! | Icons | [`MaterialIcon`], [`Icon`], [`material_symbol`], [`noto_emoji`] |
 //!
-//! ## Optional features
+//! ## Cargo features
 //!
-//! - `ondemand`: image list items from URLs (cached on disk) and Google Fonts downloads.
-//! - `spreadsheet`: `MaterialSpreadsheet`, an editable grid backed by SQLite with CSV and
-//!   Excel import/export.
-//! - `svg_solar`, `svg_noto`, `svg_twemoji`: embedded SVG icon and emoji sets;
-//!   `svg_emoji` enables all three and the `svg_emoji` module that exposes them.
+//! No feature is on by default.
+//!
+//! | Feature | What it adds |
+//! |---|---|
+//! | `svg` | SVG icons rasterised with resvg (`Icon::Svg`, `MaterialIconButton::svg`, `MaterialFab::svg_data`, the `image_utils` SVG functions). Without it an SVG icon paints nothing and those functions return an error. |
+//! | `system-theme` | `theme::detect_os_theme` (and `ThemeMode::Auto`) follows the OS light/dark setting. Without it, it returns `ThemeMode::Light`. |
+//! | `symbols_rounded`, `symbols_sharp` | Material Symbols Rounded / Sharp besides Outlined. [`fonts::install_outlined`] registers Outlined only. |
+//! | `ondemand` | Online images in [`MaterialImageList`] and Google Fonts downloads. |
+//! | `spreadsheet` | `MaterialSpreadsheet`, with an SQLite backend. |
+//! | `svg_solar`, `svg_noto`, `svg_twemoji`, `svg_emoji` | Embedded SVG icon and emoji collections (each turns on `svg`). |
 //!
 //! ## Examples
 //!
-//! ```sh
-//! cargo run --example quickstart              # the code above
-//! cargo run --example stories                 # one interactive window per component
-//! cargo run --example widget_gallery_example  # everything on one page
-//! cargo run --example nobel_prizes_example    # data table over a real dataset
+//! ```bash
+//! cargo run --example quickstart                                        # the quick start above
+//! cargo run --example stories --features spreadsheet,svg,system-theme   # the component gallery
+//! cargo run --example widget_gallery_example
+//! cargo run --example nobel_prizes_example
 //! ```
 
+/// The README's Rust snippets, compiled as doctests so they cannot drift from the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
+pub mod a11y;
 pub mod actionsheet;
 pub mod badge;
+pub mod banner;
+pub mod bottom_app_bar;
+pub mod bottom_sheet;
 pub mod breadcrumbs;
 pub mod button;
+pub mod button_group;
 pub mod card2;
 pub mod carousel;
 pub mod checkbox;
 pub mod chips;
+pub mod color;
 pub mod dashcounter;
 pub mod datatable;
+pub mod date_picker;
 pub mod dialog;
+pub mod divider;
 pub mod drawer;
 #[cfg(feature = "spreadsheet")]
 pub mod egui_smol;
 pub mod fab;
+pub mod fab_menu;
+pub mod floating_toolbar;
+pub mod fonts;
 pub mod icon;
 pub mod iconbutton;
 pub mod image_utils;
@@ -138,108 +212,186 @@ pub mod imagelist;
 pub mod input;
 pub mod layoutgrid;
 pub mod list;
+pub mod loading_indicator;
 pub mod material_symbol;
+pub mod material_theme;
 pub mod menu;
+pub mod navigation;
+pub mod navigation_bar;
+pub mod navigation_rail;
 pub mod notification;
 pub mod noto_emoji;
+pub mod number_field;
+pub mod paint;
 pub mod progress;
 pub mod radio;
+pub mod scrim;
+pub mod search;
+pub mod segmented_button;
 pub mod select;
+pub mod shapes;
+pub mod side_sheet;
 pub mod slider;
 pub mod snackbar;
+pub mod split_button;
 pub mod spreadsheet;
 #[cfg(feature = "svg_emoji")]
 pub mod svg_emoji;
 pub mod switch;
 pub mod tabs;
 pub mod theme;
+pub mod time_picker;
 pub mod timeline;
+pub mod tokens;
 pub mod toolbar;
 pub mod tooltip;
 pub mod topappbar;
+mod transition;
 pub mod treeview;
+
+// Deprecated FAB items, kept so existing callers compile.
+#[expect(
+    deprecated,
+    reason = "re-exports deprecated items for existing callers"
+)]
+pub use fab::{fab_branded, google_branded_icon, SvgIcon, SvgPath};
 
 // MVVM support module
 pub mod mvvm;
 
+#[expect(
+    deprecated,
+    reason = "kept so existing callers of the old badge sizes still compile"
+)]
+pub use badge::BadgeSize;
+
+// The process-wide theme shims, kept so existing callers compile; widgets
+// read `MaterialTheme::of(ctx)`.
+#[expect(
+    deprecated,
+    reason = "re-exports the deprecated global-theme shims for existing callers"
+)]
+pub use theme::{get_global_color, get_global_color_role, get_global_theme, update_global_theme};
+
 pub use {
     actionsheet::{action_sheet, ActionButton, ActionGroup, MaterialActionSheet},
-    badge::{badge, badge_dot, BadgeColor, BadgePosition, BadgeSize, MaterialBadge},
+    badge::{badge, badge_dot, BadgeColor, BadgePosition, MaterialBadge},
+    banner::{BannerExt, BannerResponse, BannerTone, MaterialBanner},
+    bottom_app_bar::{bottom_app_bar, MaterialBottomAppBar, BOTTOM_APP_BAR_HEIGHT},
+    bottom_sheet::{BottomSheet, BottomSheetKind, BottomSheetResponse, SheetCloseReason},
     breadcrumbs::{breadcrumbs, MaterialBreadcrumbs},
-    button::{MaterialButton, MaterialButtonVariant},
+    button::{ButtonShape, ButtonSize, MaterialButton, MaterialButtonVariant},
+    button_group::{ButtonGroup, ButtonGroupResponse},
     card2::{elevated_card2, filled_card2, outlined_card2, Card2Variant, MaterialCard2},
-    carousel::{carousel, CarouselItem, MaterialCarousel},
+    carousel::{
+        carousel, CarouselItem, CarouselItemLayout, CarouselMetrics, CarouselResponse,
+        CarouselStrategy, MaterialCarousel,
+    },
     checkbox::{checkbox, MaterialCheckbox},
-    chips::{assist_chip, filter_chip, input_chip, suggestion_chip, ChipVariant, MaterialChip},
+    chips::{
+        assist_chip, chip_set, filter_chip, input_chip, suggestion_chip, ChipResponse, ChipVariant,
+        MaterialChip,
+    },
     dashcounter::{dashcounter, CounterCard, MaterialDashCounter},
     datatable::{
         data_table, CellContent, ColumnWidth, DataTableCell, DataTableColumn, DataTableRow,
         DataTableSource, DataTableState, DataTableTheme, HAlign, MaterialDataTable, RowAction,
         SortDirection, VAlign,
     },
-    dialog::{dialog, MaterialDialog},
+    dialog::{
+        dialog, DialogCloseReason, DialogContentStyle, DialogResponse, FullScreenDialog,
+        MaterialDialog,
+    },
+    divider::{divider, vertical_divider, DividerOrientation, MaterialDivider},
     drawer::{
         dismissible_drawer, modal_drawer, permanent_drawer, standard_drawer, DrawerAlignment,
         DrawerHeader, DrawerItem, DrawerSection, DrawerThemeData, DrawerVariant, MaterialDrawer,
     },
     egui::TextEdit, // Re-export egui's TextEdit
     fab::{
-        fab_branded, fab_primary, fab_secondary, fab_surface, fab_tertiary, google_branded_icon,
-        FabSize, FabVariant, MaterialFab, SvgIcon, SvgPath,
+        fab_primary, fab_primary_container, fab_secondary, fab_secondary_container, fab_surface,
+        fab_tertiary, fab_tertiary_container, ExtendedFabMetrics, FabMetrics, FabSize, FabVariant,
+        MaterialFab,
     },
-    icon::{icon, MaterialIcon},
+    fab_menu::{FabMenu, FabMenuColors, FabMenuResponse},
+    floating_toolbar::{
+        floating_toolbar, FloatingToolbarOrientation, FloatingToolbarStyle,
+        MaterialFloatingToolbar, FLOATING_TOOLBAR_SIZE,
+    },
+    icon::{icon, paint_icon, Icon, MaterialIcon},
     iconbutton::{
         icon_button_filled, icon_button_filled_tonal, icon_button_outlined, icon_button_standard,
-        icon_button_toggle, IconButtonVariant, MaterialIconButton,
+        icon_button_toggle, IconButtonColors, IconButtonMetrics, IconButtonShape, IconButtonSize,
+        IconButtonVariant, IconButtonWidth, MaterialIconButton,
     },
     imagelist::{
         image_list, masonry_image_list, woven_image_list, ImageListItem, ImageListVariant,
         MaterialImageList,
     },
     input::{InputVariant, MaterialInput},
-    layoutgrid::{debug_layout_grid, layout_grid, GridTile, GridTileBar, MaterialLayoutGrid},
+    layoutgrid::{
+        debug_layout_grid, layout_grid, GridRow, GridRowsResponse, GridTile, GridTileBar,
+        GridTileResponse, MaterialLayoutGrid,
+    },
     list::{
-        ListItem, ListTileStyle, ListTileTitleAlignment, MaterialList, MaterialListState,
-        VisualDensity,
+        list, list_item, ListItem, ListLeading, ListResponse, ListRowsResponse, ListTileStyle,
+        ListTileTitleAlignment, MaterialList, MaterialListState, VisualDensity,
     },
+    loading_indicator::LoadingIndicator,
+    material_theme::{MaterialTheme, SUCCESS_SEED, WARNING_SEED},
     menu::{
-        menu, menu_item, Corner, FocusState, MaterialMenu, MenuBarThemeData, MenuButtonThemeData,
-        MenuItem, MenuStyle, MenuThemeData, Positioning,
+        context_menu, menu, menu_item, Corner, FocusState, MaterialMenu, MenuBarThemeData,
+        MenuButtonThemeData, MenuEntry, MenuItem, MenuResponse, MenuStyle, MenuThemeData,
+        MenuVariant, Positioning,
     },
+    navigation::{NavigationBadge, NavigationItem},
+    navigation_bar::{NavigationBar, NavigationBarVariant},
+    navigation_rail::{NavigationRail, RailHeader},
     notification::{
         notification, MaterialNotification, MaterialNotificationWithOffset, NotificationAlign,
     },
+    number_field::MaterialNumberField,
     progress::{circular_progress, linear_progress, MaterialProgress, ProgressVariant},
     radio::{
         radio, radio_group, radio_list_tile, ListTileControlAffinity, MaterialRadio,
         MaterialRadioGroup, RadioListTile,
     },
-    select::{select, MaterialSelect, MenuAlignment, SelectVariant},
+    segmented_button::{Segment, SegmentedButton, SegmentedButtonResponse},
+    select::{select, MaterialSelect, MenuAlignment, SelectOption, SelectVariant},
+    side_sheet::{SideSheet, SideSheetKind, SideSheetResponse},
     slider::{
         range_slider, slider, MaterialRangeSlider, MaterialSlider, RangeValues, SliderInteraction,
-        ThumbShape,
+        SliderSize, ThumbShape,
     },
     snackbar::{
-        snackbar, snackbar_with_action, MaterialSnackbar, SnackBarBehavior, SnackbarPosition,
+        snackbar, snackbar_with_action, MaterialSnackbar, MaterialSnackbarWithOffset,
+        SnackBarBehavior, SnackbarDuration, SnackbarHost, SnackbarId, SnackbarOutcome,
+        SnackbarPosition, SnackbarResult, SnackbarVisuals,
     },
+    split_button::{SplitButton, SplitButtonResponse},
     switch::{switch, MaterialSwitch},
-    tabs::{tabs_primary, tabs_secondary, MaterialTabs, TabVariant},
+    tabs::{tabs_primary, tabs_secondary, MaterialTabs, TabItem, TabLayout, TabVariant},
     theme::{
-        get_global_color, get_global_theme, update_global_theme, ContrastLevel,
-        MaterialThemeContext, MaterialThemeFile, ThemeMode,
+        apply_theme_context, theme_context_of, ContrastLevel, MaterialThemeContext,
+        MaterialThemeFile, ThemeMode,
     },
     timeline::{
         timeline, MaterialTimeline, TimelineDot, TimelineDotColor, TimelineDotVariant,
         TimelineItem, TimelinePosition,
     },
-    toolbar::{toolbar, MaterialToolbar, ToolbarElevation},
+    tokens::{ColorRole, ColorScheme},
+    toolbar::{
+        docked_toolbar, scroll_area_id, scroll_area_offset, toolbar, MaterialToolbar,
+        ToolbarElevation,
+    },
     tooltip::{
         show_tooltip_on_hover, show_tooltip_on_hover_custom, tooltip, with_tooltip,
-        MaterialTooltip, TooltipPosition,
+        MaterialTooltip, RichTooltip, RichTooltipResponse, TooltipAnchor, TooltipPosition,
     },
     topappbar::{
-        center_aligned_top_app_bar, large_top_app_bar, medium_top_app_bar, top_app_bar,
-        MaterialTopAppBar, TopAppBarVariant,
+        center_aligned_top_app_bar, large_flexible_top_app_bar, large_top_app_bar,
+        medium_flexible_top_app_bar, medium_top_app_bar, top_app_bar, MaterialTopAppBar,
+        TopAppBarScrollBehavior, TopAppBarVariant,
     },
     treeview::{tree_view, MaterialTreeView, TreeViewItem, TreeViewState},
 };

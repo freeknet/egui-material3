@@ -1,22 +1,26 @@
+// ============================================================================
+// Module:       stories::egui_window (example)
+// Description:  Story window demonstrating the egui component.
+//
+// Dependencies: eframe, egui; super
+// ============================================================================
+
+//! Story window demonstrating the egui component.
+
 #![doc(hidden)]
 
 use eframe::egui::{self, Color32, Ui, Window};
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Default)]
 enum Enum {
+    #[default]
     First,
     Second,
     Third,
 }
 
-impl Default for Enum {
-    fn default() -> Self {
-        Self::First
-    }
-}
-
 #[doc(hidden)]
-pub struct EguiWindow {
+pub(crate) struct EguiWindow {
     pub open: bool,
     enabled: bool,
     visible: bool,
@@ -51,7 +55,7 @@ impl Default for EguiWindow {
 }
 
 impl EguiWindow {
-    pub fn show(&mut self, ctx: &egui::Context) {
+    pub(crate) fn show(&mut self, ctx: &egui::Context) {
         let mut open = self.open;
         Window::new("Egui Widget Gallery")
             .open(&mut open)

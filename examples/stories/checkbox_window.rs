@@ -1,10 +1,20 @@
+// ============================================================================
+// Module:       stories::checkbox_window (example)
+// Description:  Story window demonstrating the checkbox component.
+//
+// Dependencies: eframe, egui
+// ============================================================================
+
+//! Story window demonstrating the checkbox component.
+
 #![doc(hidden)]
 
 use crate::{checkbox, MaterialButton, MaterialCheckbox};
 use eframe::egui::{self, Window};
+use egui_material3::checkbox::ToggleableState;
 
 #[doc(hidden)]
-pub struct CheckboxWindow {
+pub(crate) struct CheckboxWindow {
     pub open: bool,
     checked: bool,
     disabled: bool,
@@ -18,6 +28,7 @@ pub struct CheckboxWindow {
     state_checked: bool,
     state_unchecked: bool,
     state_indeterminate: bool,
+    tri_state: ToggleableState,
     // For enabled/disabled comparison
     enabled_unchecked: bool,
     enabled_checked: bool,
@@ -45,6 +56,7 @@ impl Default for CheckboxWindow {
             state_checked: true,
             state_unchecked: false,
             state_indeterminate: false,
+            tri_state: ToggleableState::Indeterminate,
             // Enabled/disabled comparison states
             enabled_unchecked: false,
             enabled_checked: true,
@@ -61,7 +73,7 @@ impl Default for CheckboxWindow {
 }
 
 impl CheckboxWindow {
-    pub fn show(&mut self, ctx: &egui::Context) {
+    pub(crate) fn show(&mut self, ctx: &egui::Context) {
         let mut open = self.open;
         Window::new("Checkbox Stories")
             .open(&mut open)
@@ -143,6 +155,11 @@ impl CheckboxWindow {
             ui.vertical(|ui| {
                 ui.label("Indeterminate");
                 ui.add(checkbox(&mut self.state_indeterminate, "").indeterminate(true));
+            });
+            ui.add_space(20.0);
+            ui.vertical(|ui| {
+                ui.label(format!("Tri-state ({:?})", self.tri_state));
+                ui.add(MaterialCheckbox::tri_state(&mut self.tri_state, ""));
             });
         });
     }

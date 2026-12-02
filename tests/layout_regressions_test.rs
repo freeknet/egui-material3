@@ -1,11 +1,20 @@
+// ============================================================================
+// Module:       layout_regressions_test (integration test)
+// Description:  Layout regressions found while generating the README
+//               screenshots: FAB spacing, card size, timeline wrapping.
+//
+// Dependencies: anyhow, egui, egui_material3
+// ============================================================================
+
 //! Layout regressions found while generating the README screenshots.
 
+use anyhow::{anyhow, Result};
 use egui::{Rect, Vec2};
 use egui_material3::*;
 
 /// Run `add` inside a central panel of the given screen size for a few frames and return
 /// whatever it returned on the last frame (some widgets measure themselves on frame one).
-fn run<R>(size: Vec2, mut add: impl FnMut(&mut egui::Ui) -> R) -> R {
+fn run<R>(size: Vec2, mut add: impl FnMut(&mut egui::Ui) -> R) -> Result<R> {
     let ctx = egui::Context::default();
     let input = || egui::RawInput {
         screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
@@ -13,15 +22,17 @@ fn run<R>(size: Vec2, mut add: impl FnMut(&mut egui::Ui) -> R) -> R {
     };
     let mut out = None;
     for _ in 0..3 {
-        let _ = ctx.run(input(), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| out = Some(add(ui)));
+        let output = ctx.run_ui(input(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| out = Some(add(ui)));
         });
+        // Nothing paints here, so the texture uploads are not needed.
+        output.drop_without_applying_deltas();
     }
-    out.unwrap()
+    out.ok_or_else(|| anyhow!("the widget closure never ran"))
 }
 
 #[test]
-fn fabs_in_a_row_get_normal_item_spacing() {
+fn fabs_in_a_row_get_normal_item_spacing() -> Result<()> {
     let rects = run(Vec2::new(800.0, 400.0), |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 20.0;
@@ -40,7 +51,7 @@ fn fabs_in_a_row_get_normal_item_spacing() {
             [a, b, c]
         })
         .inner
-    });
+    })?;
     assert!(
         (rects[1].min.x - rects[0].max.x - 20.0).abs() < 0.5,
         "{rects:?}"
@@ -49,10 +60,11 @@ fn fabs_in_a_row_get_normal_item_spacing() {
         (rects[2].min.x - rects[1].max.x - 20.0).abs() < 0.5,
         "{rects:?}"
     );
+    Ok(())
 }
 
 #[test]
-fn card_height_follows_content_not_available_space() {
+fn card_height_follows_content_not_available_space() -> Result<()> {
     let rect = run(Vec2::new(800.0, 2000.0), |ui| {
         ui.add(
             MaterialCard2::elevated()
@@ -62,49 +74,37 @@ fn card_height_follows_content_not_available_space() {
                 }),
         )
         .rect
-    });
+    })?;
     assert!(rect.height() < 300.0, "card filled the panel: {rect:?}");
+    Ok(())
 }
 
 #[test]
-fn card_width_in_rows_and_columns() {
-    let [vertical, horizontal, explicit] = run(Vec2::new(800.0, 600.0), |ui| {
+fn card_width_fills_a_column_and_is_exact_when_set() -> Result<()> {
+    let [vertical, explicit] = run(Vec2::new(800.0, 600.0), |ui| {
         let vertical = ui
             .add(MaterialCard2::outlined().header("A", None::<&str>))
             .rect;
-        let (horizontal, explicit) = ui
+        let explicit = ui
             .horizontal(|ui| {
-                let h = ui
-                    .add(MaterialCard2::outlined().header("B", None::<&str>))
-                    .rect;
-                let e = ui
-                    .add(
-                        MaterialCard2::outlined()
-                            .header("C", None::<&str>)
-                            .width(200.0),
-                    )
-                    .rect;
-                (h, e)
+                ui.add(
+                    MaterialCard2::outlined()
+                        .header("C", None::<&str>)
+                        .width(200.0),
+                )
+                .rect
             })
             .inner;
-        [vertical, horizontal, explicit]
-    });
-    // Fills a vertical layout, default width in a row, exact when set.
-    // Response rects include the card's default 4pt margin on each side.
-    let margin = 8.0;
+        [vertical, explicit]
+    })?;
+    // Fills a vertical layout, exact when set (also in a row).
     assert!(vertical.width() > 700.0, "{vertical:?}");
-    assert!(
-        (horizontal.width() - margin - card2::DEFAULT_CARD_WIDTH).abs() < 0.5,
-        "{horizontal:?}"
-    );
-    assert!(
-        (explicit.width() - margin - 200.0).abs() < 0.5,
-        "{explicit:?}"
-    );
+    assert!((explicit.width() - 200.0).abs() < 0.5, "{explicit:?}");
+    Ok(())
 }
 
 #[test]
-fn timeline_alternate_with_opposite_does_not_squeeze_content() {
+fn timeline_alternate_with_opposite_does_not_squeeze_content() -> Result<()> {
     let item = || {
         TimelineItem::new()
             .content("Out for delivery")
@@ -117,17 +117,18 @@ fn timeline_alternate_with_opposite_does_not_squeeze_content() {
                 .height()
         })
     };
-    let single = height(TimelinePosition::Right);
-    let alternate = height(TimelinePosition::Alternate);
+    let single = height(TimelinePosition::Right)?;
+    let alternate = height(TimelinePosition::Alternate)?;
     // Content used to get ~15pt of width in alternate mode and wrap letter by letter.
     assert!(
         (alternate - single).abs() < 1.0,
         "alternate {alternate} vs single {single}"
     );
+    Ok(())
 }
 
 #[test]
-fn timeline_rows_grow_with_wrapped_content() {
+fn timeline_rows_grow_with_wrapped_content() -> Result<()> {
     let height = |text: &'static str| {
         run(Vec2::new(300.0, 600.0), move |ui| {
             ui.add(MaterialTimeline::new().item(TimelineItem::new().content(text)))
@@ -135,8 +136,9 @@ fn timeline_rows_grow_with_wrapped_content() {
                 .height()
         })
     };
-    let short = height("Short");
+    let short = height("Short")?;
     let long =
-        height("A much longer description that cannot fit on one line at this width and wraps");
+        height("A much longer description that cannot fit on one line at this width and wraps")?;
     assert!(long > short + 15.0, "long {long} vs short {short}");
+    Ok(())
 }

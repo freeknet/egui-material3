@@ -1,3 +1,12 @@
+// ============================================================================
+// Module:       stories::dashcounter_window (example)
+// Description:  Story window demonstrating the dashcounter component.
+//
+// Dependencies: eframe, egui_material3, egui; crate::MaterialButton
+// ============================================================================
+
+//! Story window demonstrating the dashcounter component.
+
 #![doc(hidden)]
 
 use crate::MaterialButton;
@@ -5,7 +14,7 @@ use eframe::egui::{self, Window};
 use egui_material3::dashcounter;
 
 #[doc(hidden)]
-pub struct DashCounterWindow {
+pub(crate) struct DashCounterWindow {
     pub open: bool,
     scroll_offset_1: f32,
     scroll_offset_2: f32,
@@ -34,7 +43,7 @@ impl Default for DashCounterWindow {
 }
 
 impl DashCounterWindow {
-    pub fn show(&mut self, ctx: &egui::Context) {
+    pub(crate) fn show(&mut self, ctx: &egui::Context) {
         let mut open = self.open;
         Window::new("Dashboard Counter Stories")
             .open(&mut open)
@@ -116,10 +125,10 @@ impl DashCounterWindow {
                     .card("Updates", 5, 15)
                     .card_with_description("Disabled", 8, 20, "disabled", "installed")
                     .on_click({
-                        let categories = vec!["Installed", "System", "Bloat", "Updates", "Disabled"];
+                        let categories = ["Installed", "System", "Bloat", "Updates", "Disabled"];
                         move |index| {
-                            if index < categories.len() {
-                                println!("Clicked on card: {}", categories[index]);
+                            if let Some(category) = categories.get(index) {
+                                println!("Clicked on card: {}", category);
                             }
                         }
                     })

@@ -1,3 +1,12 @@
+// ============================================================================
+// Module:       svg_icon_demo (example)
+// Description:  Example application: svg icon demo.
+//
+// Dependencies: eframe, egui_material3, egui
+// ============================================================================
+
+//! Example application: svg icon demo.
+
 /// Example demonstrating SVG icon usage with Material Design components
 ///
 /// This example shows how to use SVG icons from the svg_emoji module
@@ -56,8 +65,8 @@ struct MyApp {
 }
 
 impl eframe::App for MyApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        egui::CentralPanel::default().show(ui, |ui| {
             ui.heading("SVG Icon Usage Examples");
             ui.add_space(16.0);
 

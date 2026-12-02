@@ -1,3 +1,10 @@
+// ============================================================================
+// Module:       list::builder
+// Description:  Builder methods for MaterialList.
+//
+// Dependencies: egui; super
+// ============================================================================
+
 //! Builder methods for MaterialList
 
 use super::{types::*, MaterialList};
@@ -14,6 +21,7 @@ impl<'a> MaterialList<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let list = MaterialList::new();
     /// ```
     pub fn new() -> Self {
@@ -23,7 +31,77 @@ impl<'a> MaterialList<'a> {
             id: None,
             allow_drawer: false,
             fill_width: false,
+            segmented: false,
+            row_sense: egui::Sense::hover(),
+            row_sense_exact: false,
+            row_gap: None,
         }
+    }
+
+    /// What every row senses in addition to clicks, e.g.
+    /// `Sense::drag()` to make rows drag sources. Rows always sense clicks
+    /// (and so secondary and double clicks); read them from
+    /// [`MaterialList::show`]. Adding drag makes a drag that starts on a
+    /// row belong to the row rather than to a surrounding `ScrollArea`.
+    ///
+    /// # Example
+    /// ```rust
+    /// # use egui_material3::*;
+    /// let list = MaterialList::new()
+    ///     .row_sense(egui::Sense::drag())
+    ///     .item(ListItem::new("Drag me"));
+    /// ```
+    pub fn row_sense(mut self, sense: egui::Sense) -> Self {
+        self.row_sense = sense;
+        self.row_sense_exact = false;
+        self
+    }
+
+    /// What every row senses, replacing the default click sense instead of
+    /// adding to it as [`row_sense`](Self::row_sense) does.
+    /// `Sense::hover()` makes status rows: they show the hover state layer
+    /// but cannot be clicked or focused (no Tab stop, no `on_click`, no
+    /// click action for assistive technology) and report a plain list item.
+    ///
+    /// # Example
+    /// ```rust
+    /// # use egui_material3::*;
+    /// let status = MaterialList::new()
+    ///     .row_sense_exact(egui::Sense::hover())
+    ///     .item(ListItem::new("Indexing: 42 %"))
+    ///     .item(ListItem::new("Captions: done"));
+    /// ```
+    pub fn row_sense_exact(mut self, sense: egui::Sense) -> Self {
+        self.row_sense = sense;
+        self.row_sense_exact = true;
+        self
+    }
+
+    /// Space between the rows of a non-segmented list, e.g. to separate
+    /// rounded rows (see [`ListItem::corner_radius`]). Without dividers
+    /// the default is none; with dividers it is at least the 1 dp divider,
+    /// which sits in the middle of the gap. Segmented lists keep their
+    /// 2 dp `ListTokens.SegmentedGap`.
+    ///
+    /// # Example
+    /// ```rust
+    /// # use egui_material3::*;
+    /// let list = MaterialList::new()
+    ///     .dividers(false)
+    ///     .row_gap(4.0)
+    ///     .item(ListItem::new("Inbox").corner_radius(12.0));
+    /// ```
+    pub fn row_gap(mut self, gap: f32) -> Self {
+        self.row_gap = Some(gap);
+        self
+    }
+
+    /// M3 Expressive segmented list: every item sits in its own `surface`
+    /// container, 2 dp apart (`ListTokens.SegmentedGap`), with large outer
+    /// corners and extra-small inner ones. Dividers are not drawn.
+    pub fn segmented(mut self, segmented: bool) -> Self {
+        self.segmented = segmented;
+        self
     }
 
     /// Add an item to the list.
@@ -33,6 +111,7 @@ impl<'a> MaterialList<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// # egui::__run_test_ui(|ui| {
     /// let item = ListItem::new("Sample Item");
     /// let list = MaterialList::new().item(item);
@@ -50,6 +129,7 @@ impl<'a> MaterialList<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let list = MaterialList::new().dividers(false); // No dividers
     /// ```
     pub fn dividers(mut self, dividers: bool) -> Self {
@@ -66,8 +146,9 @@ impl<'a> MaterialList<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let list = MaterialList::new()
-    ///     .id(egui::Id::new("my_list"))
+    ///     .id(egui::Id::unique("my_list"))
     ///     .dividers(false);
     /// ```
     pub fn id(mut self, id: impl Into<egui::Id>) -> Self {
@@ -88,6 +169,7 @@ impl<'a> MaterialList<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let list = MaterialList::new()
     ///     .allow_drawer(true)
     ///     .item(ListItem::new("Item").drawer(|ui| {
@@ -109,6 +191,7 @@ impl<'a> MaterialList<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let list = MaterialList::new()
     ///     .fill_width(true)
     ///     .item(ListItem::new("Item"));
@@ -127,6 +210,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("My List Item");
     /// ```
     pub fn new(primary_text: impl Into<String>) -> Self {
@@ -150,14 +234,146 @@ impl<'a> ListItem<'a> {
             min_vertical_padding: None,
             min_leading_width: None,
             min_tile_height: None,
+            row_height: None,
             tile_color: None,
             selected_tile_color: None,
             selected_color: None,
             icon_color: None,
             text_color: None,
             action: None,
+            leading: None,
+            dragged: false,
             drawer: None,
+            leading_ui: None,
+            content_ui: None,
+            corner_radius: None,
         }
+    }
+
+    /// The corners of the item's container, state layer and focus ring in
+    /// every state, replacing the defaults (square, `CornerLarge` when
+    /// selected, the segmented outer and inner corners).
+    ///
+    /// # Example
+    /// ```rust
+    /// # use egui_material3::*;
+    /// let item = ListItem::new("Rounded").selected(true).corner_radius(8.0);
+    /// ```
+    pub fn corner_radius(mut self, corner_radius: impl Into<egui::CornerRadius>) -> Self {
+        self.corner_radius = Some(corner_radius.into());
+        self
+    }
+
+    /// A round avatar with a short text (initials) at the start.
+    pub fn leading_avatar(mut self, text: impl Into<String>) -> Self {
+        self.leading = Some(ListLeading::Avatar(text.into()));
+        self
+    }
+
+    /// A 56 dp square image at the start.
+    pub fn leading_image(mut self, source: impl Into<egui::ImageSource<'static>>) -> Self {
+        self.leading = Some(ListLeading::Image(source.into()));
+        self
+    }
+
+    /// A video thumbnail at the start: 100 x 56 dp, or 114 x 64 dp when
+    /// `large`.
+    pub fn leading_video(
+        mut self,
+        source: impl Into<egui::ImageSource<'static>>,
+        large: bool,
+    ) -> Self {
+        self.leading = Some(ListLeading::Video {
+            source: source.into(),
+            large,
+        });
+        self
+    }
+
+    /// A checkbox at the start showing `checked`. Toggle your state in
+    /// [`ListItem::on_click`].
+    pub fn leading_checkbox(mut self, checked: bool) -> Self {
+        self.leading = Some(ListLeading::Checkbox(checked));
+        self
+    }
+
+    /// A radio button at the start showing `selected`. Update your state in
+    /// [`ListItem::on_click`].
+    pub fn leading_radio(mut self, selected: bool) -> Self {
+        self.leading = Some(ListLeading::Radio(selected));
+        self
+    }
+
+    /// Custom UI in the leading slot, `size` points large. It replaces any
+    /// other leading element. The callback gets a `Ui` whose `max_rect` is
+    /// the slot (placed and mirrored like the built-in leading elements)
+    /// and the item's [`ListItemState`]. The item keeps its container,
+    /// state layer, selection, focus ring, keyboard handling and AccessKit
+    /// node (labelled with the primary text).
+    ///
+    /// ```rust
+    /// # use egui_material3::*;
+    /// # egui::__run_test_ui(|ui| {
+    /// ui.add(MaterialList::new().item(
+    ///     ListItem::new("Clip 3").leading_ui(egui::vec2(48.0, 27.0), |ui, state| {
+    ///         ui.painter().rect_filled(ui.max_rect(), 4.0, state.icon_color);
+    ///     }),
+    /// ));
+    /// # });
+    /// ```
+    pub fn leading_ui(
+        mut self,
+        size: egui::Vec2,
+        add_contents: impl FnOnce(&mut egui::Ui, &ListItemState) + 'a,
+    ) -> Self {
+        let size = egui::Vec2::new(
+            if size.x.is_finite() {
+                size.x.max(0.0)
+            } else {
+                0.0
+            },
+            if size.y.is_finite() {
+                size.y.max(0.0)
+            } else {
+                0.0
+            },
+        );
+        self.leading_ui = Some((size, Box::new(add_contents)));
+        self
+    }
+
+    /// Custom UI for the whole row: it replaces the leading element, the
+    /// text and the trailing elements, while the item keeps its container,
+    /// state layer, selection, focus ring, click handling, keyboard roving
+    /// and AccessKit node (still labelled with the primary text, which is
+    /// not painted). The callback gets a left-to-right `Ui` over the item
+    /// inset by the 16 dp leading and trailing space, and the item's
+    /// [`ListItemState`] (whose `rect` is the whole item).
+    ///
+    /// The row is as tall as the built-in one would be for the primary
+    /// text (56 dp for one line); set [`min_tile_height`](Self::min_tile_height)
+    /// for taller content. Widgets added by the callback sit above the item
+    /// and take their own clicks.
+    pub fn content_ui(
+        mut self,
+        add_contents: impl FnOnce(&mut egui::Ui, &ListItemState) + 'a,
+    ) -> Self {
+        self.content_ui = Some(Box::new(add_contents));
+        self
+    }
+
+    /// Any [`ListLeading`] element at the start.
+    pub fn leading(mut self, leading: ListLeading) -> Self {
+        self.leading = Some(leading);
+        self
+    }
+
+    /// Show the item as being dragged (for reorderable lists): the dragged
+    /// state layer (`StateLayerTokens.DraggedOpacity`) and
+    /// `ListTokens.ItemDraggedContainerElevation` (`Level4`).
+    pub fn dragged(mut self, dragged: bool) -> Self {
+        self.dragged = dragged;
+        self
     }
 
     /// Set the secondary text for the item.
@@ -169,6 +385,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .secondary_text("This is some secondary text");
     /// ```
@@ -186,6 +403,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .overline("Important")
     ///     .secondary_text("This is some secondary text");
@@ -204,6 +422,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .leading_icon("check");
     /// ```
@@ -222,6 +441,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .leading_icon("folder")
     ///     .leading_icon_label("Department");
@@ -240,6 +460,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .trailing_icon("more_vert");
     /// ```
@@ -257,6 +478,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .trailing_text("99+");
     /// ```
@@ -275,6 +497,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .trailing_widget(|ui| {
     ///         if ui.button("Edit").clicked() {
@@ -300,6 +523,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .enabled(false); // This item is disabled
     /// ```
@@ -318,6 +542,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .selected(true); // This item appears selected
     /// ```
@@ -335,6 +560,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .dense(true); // Compact layout
     /// ```
@@ -350,6 +576,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .is_three_line(true);
     /// ```
@@ -365,6 +592,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .visual_density(VisualDensity::COMPACT);
     /// ```
@@ -380,6 +608,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .style(ListTileStyle::Drawer);
     /// ```
@@ -395,6 +624,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .title_alignment(ListTileTitleAlignment::Center);
     /// ```
@@ -410,6 +640,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .horizontal_title_gap(20.0);
     /// ```
@@ -425,6 +656,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .min_vertical_padding(8.0);
     /// ```
@@ -440,6 +672,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .min_leading_width(48.0);
     /// ```
@@ -455,11 +688,38 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .min_tile_height(64.0);
     /// ```
     pub fn min_tile_height(mut self, height: f32) -> Self {
         self.min_tile_height = Some(height);
+        self
+    }
+
+    /// An exact row height in points, overriding both the token heights
+    /// (56/72/88 dp, set with [`min_tile_height`](Self::min_tile_height))
+    /// and the floor the text and leading media would otherwise impose, so
+    /// rows can be shorter than the primary text's default: 28 dp desktop
+    /// rows, say. This is not a Material 3 token value; pick a
+    /// [`dense`](Self::dense) item (`BodyMedium`, a 20 dp line) for rows
+    /// under 44 dp. The text stays vertically centred and is clipped to the
+    /// row; leading and trailing elements stay centred. Non-finite values
+    /// are ignored and the height is at least 1.
+    ///
+    /// ```rust
+    /// # use egui_material3::*;
+    /// # egui::__run_test_ui(|ui| {
+    /// ui.add(
+    ///     MaterialList::new()
+    ///         .dividers(false)
+    ///         .item(ListItem::new("clip-01.mp4").dense(true).row_height(28.0))
+    ///         .item(ListItem::new("clip-02.mp4").dense(true).row_height(28.0)),
+    /// );
+    /// # });
+    /// ```
+    pub fn row_height(mut self, height: f32) -> Self {
+        self.row_height = height.is_finite().then(|| height.max(1.0));
         self
     }
 
@@ -473,6 +733,8 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui::Color32;
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .tile_color(Color32::from_rgb(240, 240, 240));
     /// ```
@@ -491,6 +753,8 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui::Color32;
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .selected_tile_color(Color32::from_rgb(200, 230, 255));
     /// ```
@@ -509,6 +773,8 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui::Color32;
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .selected_color(Color32::from_rgb(0, 100, 200));
     /// ```
@@ -527,6 +793,8 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui::Color32;
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .icon_color(Color32::from_rgb(100, 100, 100));
     /// ```
@@ -546,6 +814,8 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui::Color32;
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .text_color(Color32::from_rgb(0, 0, 0));
     /// ```
@@ -561,6 +831,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item")
     ///     .on_click(|| {
     ///         println!("Item was clicked!");
@@ -587,6 +858,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = ListItem::new("Item with drawer")
     ///     .drawer(|ui| {
     ///         ui.label("Additional details");
@@ -612,6 +884,7 @@ impl<'a> ListItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let has_details = true;
     /// let item = ListItem::new("Item")
     ///     .drawer_if(has_details, |ui| {

@@ -1,3 +1,10 @@
+// ============================================================================
+// Module:       screenshots (example)
+// Description:  Renders the README's scenes and writes them to docs/images/.
+//
+// Dependencies: eframe, egui, egui_material3, serde_json, image
+// ============================================================================
+
 //! Regenerates the images used in the README (`docs/images/*.png`).
 //!
 //! ```sh
@@ -8,22 +15,23 @@
 //! `ViewportCommand::Screenshot`, and written to `docs/images/`. The app exits
 //! when every scene has been saved.
 //!
+//! Text is set in the bundled Roboto and icons in the bundled Material Symbols,
+//! both installed by `fonts::install`, so the images do not depend on the
+//! machine's fonts. Each scene gets its own theme through
+//! `apply_theme_context`, so the scenes do not share state.
+//!
 //! Environment variables:
 //! - `SCREENSHOT_SCALE`: physical pixels per egui point (default `2.0`).
-//! - `SCREENSHOT_FONT`: path to a `.ttf` used for text. When unset, a few common
-//!   system fonts are tried before falling back to egui's built-in font.
 //! - `SCREENSHOT_ONLY`: comma-separated scene names to render (default: all).
 
-use eframe::egui::{self, Vec2};
+use eframe::egui::{self, Color32, Vec2};
 use egui_material3::{
-    theme::{
-        apply_theme, get_global_color, load_fonts, load_theme_from_json_str, load_themes,
-        set_theme_mode, setup_local_fonts, setup_local_fonts_from_bytes, setup_local_theme,
-        ThemeMode,
-    },
+    fonts,
+    theme::{apply_theme_context, MaterialThemeContext, MaterialThemeFile, ThemeMode},
     *,
 };
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
 
 const OUT_DIR: &str = "docs/images";
 
@@ -177,7 +185,10 @@ fn shots() -> Vec<Shot> {
 }
 
 fn main() -> eframe::Result {
-    std::fs::create_dir_all(OUT_DIR).expect("create docs/images");
+    if let Err(err) = std::fs::create_dir_all(OUT_DIR) {
+        eprintln!("cannot create {OUT_DIR}: {err}");
+        return Ok(());
+    }
     let scale: f32 = std::env::var("SCREENSHOT_SCALE")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -194,35 +205,15 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(move |cc| {
-            setup_local_fonts_from_bytes(
-                "MaterialSymbolsOutlined",
-                include_bytes!("../resources/MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf"),
-            );
-            if let Some(font) = text_font() {
-                setup_local_fonts(Some(&font));
-            }
-            setup_local_theme(Some("resources/material-theme1.json"));
-            load_fonts(&cc.egui_ctx);
-            load_themes();
+            // Roboto, Material Symbols and the type scale.
+            fonts::install(&cc.egui_ctx);
             Ok(Box::new(App::new(scale)))
         }),
     )
 }
 
-fn text_font() -> Option<String> {
-    if let Ok(path) = std::env::var("SCREENSHOT_FONT") {
-        return Some(path);
-    }
-    [
-        "C:/Windows/Fonts/segoeui.ttf",
-        "/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Regular.ttf",
-        "/usr/share/fonts/TTF/Roboto-Regular.ttf",
-        "/System/Library/Fonts/SFNS.ttf",
-    ]
-    .into_iter()
-    .find(|p| std::path::Path::new(p).exists())
-    .map(str::to_owned)
-}
+/// The newest screenshot the integration delivered, if it has not been taken yet.
+type Capture = Arc<Mutex<Option<Arc<egui::ColorImage>>>>;
 
 struct App {
     scale: f32,
@@ -231,6 +222,7 @@ struct App {
     frames_at_size: u32,
     frames_total: u32,
     waiting_for_capture: bool,
+    capture: Capture,
     applied: Option<usize>,
     s: DemoState,
 }
@@ -244,9 +236,28 @@ impl App {
             frames_at_size: 0,
             frames_total: 0,
             waiting_for_capture: false,
+            capture: Capture::default(),
             applied: None,
             s: DemoState::default(),
         }
+    }
+
+    /// The theme for the current shot: its mode and, if it has one, its Theme Builder file.
+    fn apply_shot_theme(&self, ctx: &egui::Context) {
+        let Some(shot) = self.shots.get(self.index) else {
+            return;
+        };
+        let mut settings = MaterialThemeContext {
+            theme_mode: shot.mode,
+            ..MaterialThemeContext::default()
+        };
+        if let Some(json) = &shot.theme {
+            match serde_json::from_str::<MaterialThemeFile>(json) {
+                Ok(file) => settings.material_theme = Some(file),
+                Err(err) => eprintln!("{}: bad theme file: {err}", shot.file),
+            }
+        }
+        apply_theme_context(ctx, &settings, None::<fn() -> ThemeMode>);
     }
 }
 
@@ -266,14 +277,17 @@ impl eframe::App for App {
         raw_input.events.push(egui::Event::PointerGone);
     }
 
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
         ctx.request_repaint();
 
-        if self.index >= self.shots.len() {
+        let Some(shot) = self.shots.get(self.index) else {
             stitch_theme_tiles();
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;
-        }
+        };
+        let shot_size = Vec2::from(shot.size);
+        let scene = shot.scene;
 
         // Fix the output scale once, before any window sizing happens.
         let native = ctx.input(|i| i.viewport().native_pixels_per_point.unwrap_or(1.0));
@@ -285,23 +299,16 @@ impl eframe::App for App {
 
         // Apply theme / mode / size once per shot.
         if self.applied != Some(self.index) {
-            let shot = &self.shots[self.index];
-            if let Some(json) = &shot.theme {
-                let _ = load_theme_from_json_str(json);
-            }
-            set_theme_mode(shot.mode);
+            self.apply_shot_theme(&ctx);
             self.s = DemoState::default();
             // InnerSize is in (zoomed) egui points.
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::from(shot.size)));
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(shot_size));
             self.applied = Some(self.index);
             self.frames_at_size = 0;
             self.frames_total = 0;
         }
-        apply_theme(ctx, None::<fn() -> ThemeMode>);
 
-        let shot_size = Vec2::from(self.shots[self.index].size);
-        let scene = self.shots[self.index].scene;
-        render_scene(ctx, scene, &mut self.s);
+        render_scene(ui, scene, &mut self.s);
 
         // Wait until the window has the requested size, then a few frames more.
         let current = ctx.content_rect().size();
@@ -313,24 +320,19 @@ impl eframe::App for App {
             // Window was minimized, resized or not yet applied: ask again and
             // restart the settle count. Never capture at the wrong size.
             self.frames_at_size = 0;
-            if self.frames_total % 30 == 0 {
+            if self.frames_total.is_multiple_of(30) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                 ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(shot_size));
             }
         }
 
-        // Handle screenshot replies.
-        let images: Vec<_> = ctx.input(|i| {
-            i.raw
-                .events
-                .iter()
-                .filter_map(|e| match e {
-                    egui::Event::Screenshot { image, .. } => Some(image.clone()),
-                    _ => None,
-                })
-                .collect()
-        });
-        if let Some(image) = images.last() {
+        // Handle the screenshot reply.
+        let delivered = self
+            .capture
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(image) = delivered {
             let expected = (shot_size * ctx.pixels_per_point()).round();
             let got = Vec2::new(image.size[0] as f32, image.size[1] as f32);
             if self.waiting_for_capture && (got - expected).length() > 2.0 {
@@ -338,8 +340,12 @@ impl eframe::App for App {
                 self.waiting_for_capture = false;
                 self.frames_at_size = 0;
             } else if self.waiting_for_capture {
-                let file = &self.shots[self.index].file;
-                save_png(image, &PathBuf::from(OUT_DIR).join(format!("{file}.png")));
+                if let Some(shot) = self.shots.get(self.index) {
+                    save_png(
+                        &image,
+                        &PathBuf::from(OUT_DIR).join(format!("{}.png", shot.file)),
+                    );
+                }
                 self.waiting_for_capture = false;
                 self.index += 1;
                 return;
@@ -347,7 +353,14 @@ impl eframe::App for App {
         }
 
         if !self.waiting_for_capture && self.frames_at_size >= SETTLE_FRAMES {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+            let capture = Arc::clone(&self.capture);
+            let repaint = ctx.clone();
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
+                egui::ScreenshotCallback::new(move |image| {
+                    *capture.lock().unwrap_or_else(PoisonError::into_inner) = Some(image);
+                    repaint.request_repaint();
+                }),
+            ));
             self.waiting_for_capture = true;
         }
     }
@@ -363,9 +376,17 @@ fn save_png(image: &egui::ColorImage, path: &std::path::Path) {
             [r, g, b, 255]
         })
         .collect();
-    let img = image::RgbaImage::from_raw(w as u32, h as u32, bytes).expect("image size");
-    img.save(path).expect("write png");
-    println!("wrote {} ({w}x{h})", path.display());
+    let Some(img) = image::RgbaImage::from_raw(w as u32, h as u32, bytes) else {
+        eprintln!(
+            "{}: the screenshot's pixel buffer does not match {w}x{h}",
+            path.display()
+        );
+        return;
+    };
+    match img.save(path) {
+        Ok(()) => println!("wrote {} ({w}x{h})", path.display()),
+        Err(err) => eprintln!("{}: {err}", path.display()),
+    }
 }
 
 /// Combine `theme-tile-*.png` into a single `themes.png` grid and delete the tiles.
@@ -383,7 +404,10 @@ fn stitch_theme_tiles() {
     }
     let cols = 3u32;
     let rows = (tiles.len() as u32).div_ceil(cols);
-    let (tw, th) = tiles[0].1.dimensions();
+    let Some((_, first)) = tiles.first() else {
+        return;
+    };
+    let (tw, th) = first.dimensions();
     let gap = (tw / 40).max(4);
     let mut out = image::RgbaImage::from_pixel(
         cols * tw + (cols + 1) * gap,
@@ -396,8 +420,10 @@ fn stitch_theme_tiles() {
         image::imageops::overlay(&mut out, tile, x as i64, y as i64);
     }
     let path = PathBuf::from(OUT_DIR).join("themes.png");
-    out.save(&path).expect("write themes.png");
-    println!("wrote {}", path.display());
+    match out.save(&path) {
+        Ok(()) => println!("wrote {}", path.display()),
+        Err(err) => eprintln!("{}: {err}", path.display()),
+    }
     for i in 1..=7 {
         let _ = std::fs::remove_file(PathBuf::from(OUT_DIR).join(format!("theme-tile-{i}.png")));
     }
@@ -458,43 +484,42 @@ impl Default for DemoState {
     }
 }
 
-fn padded(ctx: &egui::Context, add: impl FnOnce(&mut egui::Ui)) {
+fn padded(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let fill = ui.visuals().panel_fill;
     egui::CentralPanel::default()
-        .frame(
-            egui::Frame::new()
-                .fill(ctx.style().visuals.panel_fill)
-                .inner_margin(24.0),
-        )
-        .show(ctx, |ui| {
+        .frame(egui::Frame::new().fill(fill).inner_margin(24.0))
+        .show(ui, |ui| {
             ui.spacing_mut().item_spacing = Vec2::new(12.0, 12.0);
             add(ui)
         });
 }
 
-fn caption(ui: &mut egui::Ui, text: &str) {
-    ui.label(
-        egui::RichText::new(text)
-            .size(13.0)
-            .color(get_global_color("onSurfaceVariant")),
-    );
+/// The colour of a Material role in this context's theme.
+fn role(ui: &egui::Ui, role: ColorRole) -> Color32 {
+    MaterialTheme::of(ui.ctx()).color(role)
 }
 
-fn render_scene(ctx: &egui::Context, scene: Scene, s: &mut DemoState) {
+fn caption(ui: &mut egui::Ui, text: &str) {
+    let color = role(ui, ColorRole::OnSurfaceVariant);
+    ui.label(egui::RichText::new(text).size(13.0).color(color));
+}
+
+fn render_scene(ui: &mut egui::Ui, scene: Scene, s: &mut DemoState) {
     match scene {
-        Scene::Hero => hero(ctx, s),
-        Scene::Buttons => padded(ctx, |ui| buttons(ui, s)),
-        Scene::Selection => padded(ctx, |ui| selection(ui, s)),
-        Scene::Chips => padded(ctx, |ui| chips(ui, s)),
-        Scene::TextFields => padded(ctx, |ui| text_fields(ui, s)),
-        Scene::Cards => padded(ctx, cards),
-        Scene::Lists => padded(ctx, lists),
-        Scene::DataTable => padded(ctx, data_table_scene),
-        Scene::Navigation => navigation(ctx, s),
-        Scene::Feedback => padded(ctx, feedback),
-        Scene::Dialog => dialog_scene(ctx, s),
-        Scene::TreeView => padded(ctx, |ui| tree_view_scene(ui, s)),
-        Scene::Timeline => padded(ctx, timeline_scene),
-        Scene::ThemeTile => padded(ctx, |ui| theme_tile(ui, s)),
+        Scene::Hero => hero(ui, s),
+        Scene::Buttons => padded(ui, |ui| buttons(ui, s)),
+        Scene::Selection => padded(ui, |ui| selection(ui, s)),
+        Scene::Chips => padded(ui, |ui| chips(ui, s)),
+        Scene::TextFields => padded(ui, |ui| text_fields(ui, s)),
+        Scene::Cards => padded(ui, cards),
+        Scene::Lists => padded(ui, lists),
+        Scene::DataTable => padded(ui, data_table_scene),
+        Scene::Navigation => navigation(ui, s),
+        Scene::Feedback => padded(ui, feedback),
+        Scene::Dialog => dialog_scene(ui, s),
+        Scene::TreeView => padded(ui, |ui| tree_view_scene(ui, s)),
+        Scene::Timeline => padded(ui, timeline_scene),
+        Scene::ThemeTile => padded(ui, |ui| theme_tile(ui, s)),
     }
 }
 
@@ -503,11 +528,13 @@ fn ic(name: &str) -> String {
     egui_material3::material_symbol::material_symbol_text(name)
 }
 
-fn hero(ctx: &egui::Context, s: &mut DemoState) {
-    egui::TopBottomPanel::top("hero_top")
-        .frame(egui::Frame::new().fill(get_global_color("surface")))
+fn hero(ui: &mut egui::Ui, s: &mut DemoState) {
+    let surface = role(ui, ColorRole::Surface);
+    let panel_fill = ui.visuals().panel_fill;
+    egui::Panel::top("hero_top")
+        .frame(egui::Frame::new().fill(surface))
         .show_separator_line(false)
-        .show(ctx, |ui| {
+        .show(ui, |ui| {
             ui.add(
                 MaterialTopAppBar::regular("Projects")
                     .id_salt("hero_bar")
@@ -526,15 +553,15 @@ fn hero(ctx: &egui::Context, s: &mut DemoState) {
         .item("Reports", Some("bar_chart"), false)
         .item("Settings", Some("settings"), false)
         .width(240.0)
-        .show(ctx);
+        .show(ui);
 
     egui::CentralPanel::default()
         .frame(
             egui::Frame::new()
-                .fill(ctx.style().visuals.panel_fill)
+                .fill(panel_fill)
                 .inner_margin(egui::Margin::symmetric(24, 12)),
         )
-        .show(ctx, |ui| {
+        .show(ui, |ui| {
             ui.spacing_mut().item_spacing = Vec2::new(12.0, 16.0);
             ui.horizontal(|ui| {
                 ui.add(MaterialChip::filter("Active", &mut s.chips[0]));
@@ -590,7 +617,7 @@ fn hero(ctx: &egui::Context, s: &mut DemoState) {
 
             ui.add(
                 data_table()
-                    .id(egui::Id::new("hero_table"))
+                    .id(egui::Id::unique("hero_table"))
                     .column("Task", 230.0, false)
                     .column("Owner", 120.0, false)
                     .column("Hours", 100.0, true)
@@ -618,9 +645,9 @@ fn hero(ctx: &egui::Context, s: &mut DemoState) {
             );
         });
 
-    egui::Area::new(egui::Id::new("hero_fab"))
+    egui::Area::new(egui::Id::unique("hero_fab"))
         .anchor(egui::Align2::RIGHT_BOTTOM, Vec2::new(-24.0, -24.0))
-        .show(ctx, |ui| {
+        .show(ui.ctx(), |ui| {
             ui.add(
                 MaterialFab::primary()
                     .icon("add")
@@ -646,17 +673,17 @@ fn buttons(ui: &mut egui::Ui, s: &mut DemoState) {
         ui.add(MaterialButton::filled_tonal("Small").small());
     });
     ui.add_space(4.0);
-    ui.columns(2, |c| {
-        caption(&mut c[0], "Icon buttons");
-        c[0].horizontal(|ui| {
+    ui.columns_const(|[c0, c1]| {
+        caption(c0, "Icon buttons");
+        c0.horizontal(|ui| {
             ui.add(MaterialIconButton::standard("favorite"));
             ui.add(MaterialIconButton::filled("edit"));
             ui.add(MaterialIconButton::filled_tonal("share"));
             ui.add(MaterialIconButton::outlined("delete"));
             ui.add(MaterialIconButton::toggle("bookmark", &mut s.toggle));
         });
-        caption(&mut c[1], "Floating action buttons");
-        c[1].horizontal(|ui| {
+        caption(c1, "Floating action buttons");
+        c1.horizontal(|ui| {
             ui.add(MaterialFab::secondary().icon("add").size(FabSize::Small));
             ui.add(MaterialFab::tertiary().icon("navigation"));
             ui.add(
@@ -670,38 +697,38 @@ fn buttons(ui: &mut egui::Ui, s: &mut DemoState) {
 }
 
 fn selection(ui: &mut egui::Ui, s: &mut DemoState) {
-    ui.columns(3, |c| {
-        caption(&mut c[0], "Checkbox");
-        c[0].add(MaterialCheckbox::new(&mut s.checks[0], "Wi-Fi"));
-        c[0].add(MaterialCheckbox::new(&mut s.checks[1], "Bluetooth"));
-        c[0].add(MaterialCheckbox::new(&mut s.checks[2], "Some selected").indeterminate(true));
+    ui.columns_const(|[c0, c1, c2]| {
+        caption(c0, "Checkbox");
+        c0.add(MaterialCheckbox::new(&mut s.checks[0], "Wi-Fi"));
+        c0.add(MaterialCheckbox::new(&mut s.checks[1], "Bluetooth"));
+        c0.add(MaterialCheckbox::new(&mut s.checks[2], "Some selected").indeterminate(true));
 
-        caption(&mut c[1], "Radio");
-        c[1].add(MaterialRadio::new(&mut s.radio, 0, "Small"));
-        c[1].add(MaterialRadio::new(&mut s.radio, 1, "Medium"));
-        c[1].add(MaterialRadio::new(&mut s.radio, 2, "Large"));
+        caption(c1, "Radio");
+        c1.add(MaterialRadio::new(&mut s.radio, 0, "Small"));
+        c1.add(MaterialRadio::new(&mut s.radio, 1, "Medium"));
+        c1.add(MaterialRadio::new(&mut s.radio, 2, "Large"));
 
-        caption(&mut c[2], "Switch");
-        c[2].add(MaterialSwitch::new(&mut s.switches[0]).text("Airplane mode"));
-        c[2].add(MaterialSwitch::new(&mut s.switches[1]).text("Hotspot"));
-        c[2].add(
+        caption(c2, "Switch");
+        c2.add(MaterialSwitch::new(&mut s.switches[0]).text("Airplane mode"));
+        c2.add(MaterialSwitch::new(&mut s.switches[1]).text("Hotspot"));
+        c2.add(
             MaterialSwitch::new(&mut s.switches[2])
                 .text("With icons")
                 .with_icons('\u{e5ca}', '\u{e5cd}'),
         );
     });
     ui.add_space(4.0);
-    ui.columns(3, |c| {
-        caption(&mut c[0], "Slider");
-        c[0].add(MaterialSlider::new(&mut s.slider, 0.0..=100.0).width(150.0));
-        caption(&mut c[1], "Stepped slider");
-        c[1].add(
+    ui.columns_const(|[c0, c1, c2]| {
+        caption(c0, "Slider");
+        c0.add(MaterialSlider::new(&mut s.slider, 0.0..=100.0).width(150.0));
+        caption(c1, "Stepped slider");
+        c1.add(
             MaterialSlider::new(&mut s.slider2, 0.0..=100.0)
                 .step(10.0)
                 .width(150.0),
         );
-        caption(&mut c[2], "Range slider");
-        c[2].add(MaterialRangeSlider::new(&mut s.range, 0.0..=100.0).width(150.0));
+        caption(c2, "Range slider");
+        c2.add(MaterialRangeSlider::new(&mut s.range, 0.0..=100.0).width(150.0));
     });
 }
 
@@ -723,19 +750,19 @@ fn chips(ui: &mut egui::Ui, s: &mut DemoState) {
 }
 
 fn text_fields(ui: &mut egui::Ui, s: &mut DemoState) {
-    ui.columns(2, |c| {
-        c[0].add(
+    ui.columns_const(|[c0, c1]| {
+        c0.add(
             MaterialInput::filled(&mut s.name)
                 .label("Full name")
                 .leading_icon("person"),
         );
-        c[0].add(
+        c0.add(
             MaterialInput::filled(&mut s.email)
                 .label("Email")
                 .is_error(true)
                 .error_text("Enter a valid email address"),
         );
-        c[0].add(
+        c0.add(
             MaterialSelect::new(&mut s.select)
                 .label("Country")
                 .option(0, "Canada")
@@ -744,20 +771,20 @@ fn text_fields(ui: &mut egui::Ui, s: &mut DemoState) {
                 .width(320.0),
         );
 
-        c[1].add(
+        c1.add(
             MaterialInput::outlined(&mut s.password)
                 .label("Password")
                 .password(true)
                 .trailing_icon("visibility"),
         );
-        c[1].add(
+        c1.add(
             MaterialInput::outlined(&mut s.bio)
                 .label("Bio")
                 .helper_text("Optional")
                 .max_length(120)
                 .show_character_count(true),
         );
-        c[1].add(
+        c1.add(
             MaterialSelect::new(&mut s.select2)
                 .variant(SelectVariant::Outlined)
                 .label("Plan")
@@ -783,14 +810,15 @@ fn cards(ui: &mut egui::Ui) {
                     .media_height(100.0)
                     .media_area(|ui| {
                         let rect = ui.available_rect_before_wrap();
-                        ui.painter()
-                            .rect_filled(rect, 0.0, get_global_color("secondaryContainer"));
+                        let fill = role(ui, ColorRole::SecondaryContainer);
+                        let glyph = role(ui, ColorRole::OnSecondaryContainer);
+                        ui.painter().rect_filled(rect, 0.0, fill);
                         ui.painter().text(
                             rect.center(),
                             egui::Align2::CENTER_CENTER,
                             ic("landscape"),
                             egui::FontId::proportional(40.0),
-                            get_global_color("onSecondaryContainer"),
+                            glyph,
                         );
                     })
                     .content(|ui| {
@@ -810,7 +838,7 @@ fn lists(ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.x = 24.0;
         ui.add(
             MaterialList::new()
-                .id("shot_list_a")
+                .id(egui::Id::unique("shot_list_a"))
                 .item(
                     ListItem::new("Inbox")
                         .leading_icon("inbox")
@@ -827,7 +855,7 @@ fn lists(ui: &mut egui::Ui) {
         );
         ui.add(
             MaterialList::new()
-                .id("shot_list_b")
+                .id(egui::Id::unique("shot_list_b"))
                 .dividers(true)
                 .item(
                     ListItem::new("Grace Hopper")
@@ -852,7 +880,7 @@ fn lists(ui: &mut egui::Ui) {
 fn data_table_scene(ui: &mut egui::Ui) {
     ui.add(
         data_table()
-            .id(egui::Id::new("shot_table"))
+            .id(egui::Id::unique("shot_table"))
             .sortable_column("Dessert", 220.0, false)
             .sortable_column("Calories", 110.0, true)
             .sortable_column("Fat (g)", 100.0, true)
@@ -899,8 +927,8 @@ fn data_table_scene(ui: &mut egui::Ui) {
     );
 }
 
-fn navigation(ctx: &egui::Context, s: &mut DemoState) {
-    padded(ctx, |ui| {
+fn navigation(ui: &mut egui::Ui, s: &mut DemoState) {
+    padded(ui, |ui| {
         ui.add(
             MaterialTopAppBar::center_aligned("Top app bar")
                 .id_salt("nav_bar_center")
@@ -933,25 +961,25 @@ fn navigation(ctx: &egui::Context, s: &mut DemoState) {
 }
 
 fn feedback(ui: &mut egui::Ui) {
-    ui.columns(2, |c| {
-        caption(&mut c[0], "Progress");
-        c[0].horizontal(|ui| {
+    ui.columns_const(|[c0, c1]| {
+        caption(c0, "Progress");
+        c0.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 20.0;
             ui.add(MaterialProgress::circular().value(0.7));
             ui.add(MaterialProgress::circular().value(0.35));
         });
-        c[0].add_space(6.0);
-        c[0].add(MaterialProgress::linear().value(0.45).width(280.0));
-        c[0].add_space(6.0);
-        c[0].add(
+        c0.add_space(6.0);
+        c0.add(MaterialProgress::linear().value(0.45).width(280.0));
+        c0.add_space(6.0);
+        c0.add(
             MaterialProgress::linear()
                 .value(0.3)
                 .buffer(0.6)
                 .width(280.0),
         );
 
-        caption(&mut c[1], "Badges");
-        c[1].horizontal(|ui| {
+        caption(c1, "Badges");
+        c1.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 20.0;
             for (icon, b) in [
                 ("mail", badge("3")),
@@ -962,49 +990,39 @@ fn feedback(ui: &mut egui::Ui) {
                 b.draw_on(ui, r.rect, BadgePosition::TopRight);
             }
         });
-        c[1].add_space(6.0);
-        c[1].horizontal(|ui| {
-            ui.add(
-                badge("NEW")
-                    .color(BadgeColor::Primary)
-                    .size(BadgeSize::Large),
-            );
-            ui.add(
-                badge("Beta")
-                    .color(BadgeColor::Success)
-                    .size(BadgeSize::Large),
-            );
-            ui.add(
-                badge("Draft")
-                    .color(BadgeColor::Neutral)
-                    .size(BadgeSize::Large),
-            );
+        c1.add_space(6.0);
+        c1.horizontal(|ui| {
+            ui.add(badge("NEW").color(BadgeColor::Primary));
+            ui.add(badge("Beta").color(BadgeColor::Success));
+            ui.add(badge("Draft").color(BadgeColor::Neutral));
         });
     });
 }
 
-fn dialog_scene(ctx: &egui::Context, s: &mut DemoState) {
-    padded(ctx, |ui| {
+fn dialog_scene(ui: &mut egui::Ui, s: &mut DemoState) {
+    padded(ui, |ui| {
         ui.heading("Documents");
         ui.add(
             MaterialList::new()
-                .id("dialog_bg_list")
+                .id(egui::Id::unique("dialog_bg_list"))
                 .item(ListItem::new("Quarterly report.pdf").leading_icon("description"))
                 .item(ListItem::new("Roadmap.xlsx").leading_icon("table_chart"))
                 .item(ListItem::new("Logo.svg").leading_icon("image")),
         );
     });
-    dialog("shot_dialog", "Delete 3 files?", &mut s.dialog_open)
-        .icon("delete")
-        .max_width(340.0)
-        .content(|ui, _| {
-            ui.label(
-                "These files will be moved to the trash and permanently deleted after 30 days.",
-            );
-        })
-        .action("Cancel", || {})
-        .primary_action("Delete", || {})
-        .show(ctx);
+    dialog(
+        egui::Id::unique("shot_dialog"),
+        "Delete 3 files?",
+        &mut s.dialog_open,
+    )
+    .icon("delete")
+    .max_width(340.0)
+    .content(|ui, _| {
+        ui.label("These files will be moved to the trash and permanently deleted after 30 days.");
+    })
+    .action("Cancel", || {})
+    .primary_action("Delete", || {})
+    .show(ui.ctx());
 }
 
 fn tree_view_scene(ui: &mut egui::Ui, s: &mut DemoState) {
@@ -1047,11 +1065,11 @@ fn theme_tile(ui: &mut egui::Ui, s: &mut DemoState) {
 }
 
 fn timeline_scene(ui: &mut egui::Ui) {
-    ui.columns(2, |c| {
-        caption(&mut c[0], "Alternating, with timestamps");
-        c[0].add(
+    ui.columns_const(|[c0, c1]| {
+        caption(c0, "Alternating, with timestamps");
+        c0.add(
             MaterialTimeline::new()
-                .id(egui::Id::new("shot_timeline_alt"))
+                .id(egui::Id::unique("shot_timeline_alt"))
                 .position(TimelinePosition::Alternate)
                 .item(
                     TimelineItem::new()
@@ -1083,10 +1101,10 @@ fn timeline_scene(ui: &mut egui::Ui) {
                         .dot(TimelineDot::new().variant(TimelineDotVariant::Outlined)),
                 ),
         );
-        caption(&mut c[1], "Single column");
-        c[1].add(
+        caption(c1, "Single column");
+        c1.add(
             MaterialTimeline::new()
-                .id(egui::Id::new("shot_timeline_right"))
+                .id(egui::Id::unique("shot_timeline_right"))
                 .item(
                     TimelineItem::new()
                         .content("Repository created")

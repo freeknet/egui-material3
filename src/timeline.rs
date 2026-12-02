@@ -1,14 +1,29 @@
+// ============================================================================
+// Module:       timeline
+// Description:  Material Design 3 Timeline Components.
+//
+// Dependencies: egui; crate::MaterialTheme, crate::tokens
+// ============================================================================
+
 //! Material Design 3 Timeline Components
 //!
 //! # M3 Color Role Usage
 //!
+//! Colours come from the context's [`MaterialTheme`], type from the M3 type
+//! scale ([`TypeRole`]).
+//!
 //! - **outlineVariant**: Timeline axis line
+//! - **outline**: Default (grey) markers
 //! - **primary**: Event markers, active indicators
-//! - **onSurface**: Event text
+//! - **onSurface**: Event text, and the state layer on a hovered or pressed
+//!   item with an action
 //! - **onSurfaceVariant**: Timestamps, supporting text
 
-use crate::get_global_color;
-use egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2, Widget};
+use crate::tokens::{ColorRole, InteractionState, Shape, TypeRole};
+use crate::MaterialTheme;
+use egui::text::LayoutJob;
+use egui::{self, Color32, FontId, Galley, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2, Widget};
+use std::sync::Arc;
 
 /// Position where timeline content appears relative to the timeline axis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -63,6 +78,7 @@ pub enum TimelineDotColor {
 ///
 /// # Example
 /// ```rust
+/// # use egui_material3::*;
 /// # egui::__run_test_ui(|ui| {
 /// ui.add(MaterialTimeline::new()
 ///     .position(TimelinePosition::Right)
@@ -91,7 +107,10 @@ pub struct TimelineItem<'a> {
     /// Main content text
     content: Option<String>,
     /// Custom content renderer (takes precedence over content text)
-    #[allow(clippy::type_complexity)]
+    #[expect(
+        clippy::type_complexity,
+        reason = "a boxed UI callback; the closure signature is clearer spelled out than behind an alias"
+    )]
     content_custom: Option<Box<dyn Fn(&mut Ui) + 'a>>,
     /// Optional opposite side content
     opposite_content: Option<String>,
@@ -130,6 +149,7 @@ impl<'a> MaterialTimeline<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let timeline = MaterialTimeline::new();
     /// ```
     pub fn new() -> Self {
@@ -147,6 +167,7 @@ impl<'a> MaterialTimeline<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let timeline = MaterialTimeline::new()
     ///     .position(TimelinePosition::Alternate);
     /// ```
@@ -162,6 +183,7 @@ impl<'a> MaterialTimeline<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let timeline = MaterialTimeline::new()
     ///     .item(TimelineItem::new().content("Event"));
     /// ```
@@ -177,8 +199,9 @@ impl<'a> MaterialTimeline<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let timeline = MaterialTimeline::new()
-    ///     .id(egui::Id::new("my_timeline"));
+    ///     .id(egui::Id::unique("my_timeline"));
     /// ```
     pub fn id(mut self, id: egui::Id) -> Self {
         self.id = Some(id);
@@ -191,6 +214,7 @@ impl<'a> TimelineItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = TimelineItem::new();
     /// ```
     pub fn new() -> Self {
@@ -214,6 +238,7 @@ impl<'a> TimelineItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = TimelineItem::new()
     ///     .content("Event description");
     /// ```
@@ -231,6 +256,7 @@ impl<'a> TimelineItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = TimelineItem::new()
     ///     .content_custom(|ui| {
     ///         ui.label("Custom content");
@@ -262,6 +288,7 @@ impl<'a> TimelineItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = TimelineItem::new()
     ///     .content("Event description")
     ///     .opposite_content("09:30 am");
@@ -278,6 +305,7 @@ impl<'a> TimelineItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = TimelineItem::new()
     ///     .content("Event")
     ///     .dot(TimelineDot::new()
@@ -295,6 +323,7 @@ impl<'a> TimelineItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = TimelineItem::new()
     ///     .content("Final event")
     ///     .show_connector(false); // Last item doesn't need connector
@@ -311,6 +340,7 @@ impl<'a> TimelineItem<'a> {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let item = TimelineItem::new()
     ///     .content("Clickable event")
     ///     .on_click(|| println!("Item clicked"));
@@ -344,6 +374,7 @@ impl TimelineDot {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let dot = TimelineDot::new();
     /// ```
     pub fn new() -> Self {
@@ -364,6 +395,7 @@ impl TimelineDot {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let dot = TimelineDot::new()
     ///     .variant(TimelineDotVariant::Outlined);
     /// ```
@@ -379,6 +411,7 @@ impl TimelineDot {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let dot = TimelineDot::new()
     ///     .color(TimelineDotColor::Primary);
     /// ```
@@ -394,6 +427,7 @@ impl TimelineDot {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let dot = TimelineDot::new()
     ///     .icon("✓");
     /// ```
@@ -409,6 +443,8 @@ impl TimelineDot {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
+    /// # let texture_id = egui::TextureId::default();
     /// let dot = TimelineDot::new()
     ///     .texture_icon(texture_id);
     /// ```
@@ -433,6 +469,7 @@ impl TimelineDot {
     ///
     /// # Example
     /// ```rust
+    /// # use egui_material3::*;
     /// let dot = TimelineDot::new()
     ///     .size(40.0)  // Large dot
     ///     .icon("🚀");
@@ -475,9 +512,6 @@ const OPPOSITE_CONTENT_WIDTH: f32 = 80.0;
 /// Default height reserved for custom content when no `min_height` is given.
 const DEFAULT_CUSTOM_HEIGHT: f32 = 48.0;
 
-const CONTENT_FONT_SIZE: f32 = 16.0;
-const OPPOSITE_FONT_SIZE: f32 = 14.0;
-
 /// Horizontal geometry of one row: where the axis is, and the spans for both text columns.
 struct RowColumns {
     separator_x: f32,
@@ -495,10 +529,11 @@ struct RowLayout {
     dot_size: f32,
     /// Offset from the row top to the dot center (and the first text line's center).
     line_center: f32,
-    content_galley: Option<std::sync::Arc<egui::Galley>>,
-    opposite_galley: Option<std::sync::Arc<egui::Galley>>,
-    /// Offset from the row top to the top of the text (first line centered on the dot).
+    content_galley: Option<Arc<Galley>>,
+    opposite_galley: Option<Arc<Galley>>,
+    /// Offset from the row top to the top of the content text (first line centered on the dot).
     text_top: f32,
+    /// Offset from the row top to the top of the opposite text.
     opposite_top: f32,
     height: f32,
 }
@@ -508,6 +543,7 @@ fn dot_size_of(item: &TimelineItem<'_>) -> f32 {
 }
 
 impl<'a> MaterialTimeline<'a> {
+    /// The axis position and the two text columns of item `index` in `rect`.
     fn columns_for(
         &self,
         index: usize,
@@ -518,7 +554,7 @@ impl<'a> MaterialTimeline<'a> {
         let item_right = match self.position {
             TimelinePosition::Right => true,
             TimelinePosition::Left => false,
-            TimelinePosition::Alternate => index % 2 == 0,
+            TimelinePosition::Alternate => index.is_multiple_of(2),
             TimelinePosition::AlternateReverse => index % 2 == 1,
         };
         let alternate = matches!(
@@ -580,32 +616,50 @@ impl<'a> MaterialTimeline<'a> {
     }
 }
 
+/// `text` laid out in `font` and `color`, wrapped at `width`.
 fn layout_text(
     ui: &Ui,
     text: &str,
-    size: f32,
+    font: &FontId,
     color: Color32,
     width: f32,
     align_right: bool,
-) -> std::sync::Arc<egui::Galley> {
-    let mut job = egui::text::LayoutJob::simple(
-        text.to_owned(),
-        egui::FontId::proportional(size),
-        color,
-        width.max(1.0),
-    );
+) -> Arc<Galley> {
+    let mut job = LayoutJob::simple(text.to_owned(), font.clone(), color, width.max(1.0));
     if align_right {
         job.halign = egui::Align::RIGHT;
     }
     ui.painter().layout_job(job)
 }
 
-fn first_row_height(galley: &egui::Galley, fallback: f32) -> f32 {
+/// Height of the first text line of `galley`, or `fallback` for an empty one.
+fn first_row_height(galley: &Galley, fallback: f32) -> f32 {
     galley
         .rows
         .first()
-        .map(|r| r.rect().height())
-        .unwrap_or(fallback)
+        .map_or(fallback, |row| row.rect().height())
+}
+
+/// Paints a dot's icon into `rect`: a Material Symbols name as a symbol,
+/// anything else (a glyph such as "✓", an emoji) as plain text.
+fn paint_dot_icon(painter: &egui::Painter, rect: Rect, icon: &str, size: f32, color: Color32) {
+    if crate::icon::resolve_symbol(icon).is_some() {
+        crate::icon::paint_icon(
+            painter,
+            rect,
+            &crate::icon::Icon::Symbol(icon.to_owned()),
+            &crate::icon::SymbolOptions::default(),
+            color,
+        );
+    } else {
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            icon,
+            FontId::proportional(size),
+            color,
+        );
+    }
 }
 
 impl<'a> Widget for MaterialTimeline<'a> {
@@ -617,15 +671,21 @@ impl<'a> Widget for MaterialTimeline<'a> {
             last.show_connector = false;
         }
 
-        let on_surface = get_global_color("onSurface");
-        let on_surface_variant = get_global_color("onSurfaceVariant");
-        let outline = get_global_color("outline");
+        // Material Design 3 colors and type
+        let m3 = MaterialTheme::of(ui.ctx());
+        let on_surface = m3.color(ColorRole::OnSurface);
+        let on_surface_variant = m3.color(ColorRole::OnSurfaceVariant);
+        let outline = m3.color(ColorRole::Outline);
+        let connector_color = m3.color(ColorRole::OutlineVariant);
+        let label_font = TypeRole::BodyMedium.style().font_id(ui.ctx());
+        let content_font = TypeRole::BodyLarge.style().font_id(ui.ctx());
 
         let available_width = ui.available_width();
         let max_dot = self.items.iter().map(dot_size_of).fold(DOT_SIZE, f32::max);
         let any_opposite = self.items.iter().any(|i| i.opposite_content.is_some());
 
-        // Pass 1: measure every row against a provisional rect at the origin.
+        // Pass 1: measure every row against a provisional rect at the origin, so
+        // wrapped text makes its row taller before anything is painted.
         let measure_rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(available_width, 0.0));
         let mut rows: Vec<RowLayout> = Vec::with_capacity(self.items.len());
         for (index, item) in self.items.iter().enumerate() {
@@ -640,7 +700,7 @@ impl<'a> Widget for MaterialTimeline<'a> {
                     layout_text(
                         ui,
                         text,
-                        CONTENT_FONT_SIZE,
+                        &content_font,
                         color,
                         content_width,
                         !columns.content_right,
@@ -655,7 +715,7 @@ impl<'a> Widget for MaterialTimeline<'a> {
                 layout_text(
                     ui,
                     text,
-                    OPPOSITE_FONT_SIZE,
+                    &label_font,
                     color,
                     opposite_width,
                     columns.content_right,
@@ -664,12 +724,12 @@ impl<'a> Widget for MaterialTimeline<'a> {
 
             let content_line = content_galley
                 .as_ref()
-                .map(|g| first_row_height(g, CONTENT_FONT_SIZE))
-                .unwrap_or(CONTENT_FONT_SIZE * 1.25);
+                .map_or(content_font.size * 1.25, |g| {
+                    first_row_height(g, content_font.size)
+                });
             let opposite_line = opposite_galley
                 .as_ref()
-                .map(|g| first_row_height(g, OPPOSITE_FONT_SIZE))
-                .unwrap_or(0.0);
+                .map_or(0.0, |g| first_row_height(g, label_font.size));
             let line_center = content_line.max(opposite_line).max(dot_size) / 2.0;
             let text_top = line_center - content_line / 2.0;
             let opposite_top = line_center - opposite_line / 2.0;
@@ -679,13 +739,11 @@ impl<'a> Widget for MaterialTimeline<'a> {
             } else {
                 content_galley
                     .as_ref()
-                    .map(|g| text_top + g.size().y)
-                    .unwrap_or(0.0)
+                    .map_or(0.0, |g| text_top + g.size().y)
             };
             let opposite_bottom = opposite_galley
                 .as_ref()
-                .map(|g| opposite_top + g.size().y)
-                .unwrap_or(0.0);
+                .map_or(0.0, |g| opposite_top + g.size().y);
             let body = content_bottom
                 .max(opposite_bottom)
                 .max(line_center + dot_size / 2.0)
@@ -717,7 +775,7 @@ impl<'a> Widget for MaterialTimeline<'a> {
         let dx = rect.min.x;
         let painter = ui.painter().clone();
 
-        // Dot centers in screen space, needed to draw connectors between rows.
+        // Row tops in screen space, needed to draw connectors between rows.
         let mut row_tops = Vec::with_capacity(rows.len());
         let mut y = rect.min.y;
         for row in &rows {
@@ -726,8 +784,13 @@ impl<'a> Widget for MaterialTimeline<'a> {
         }
 
         // Pass 2: paint.
-        for (index, (item, row)) in self.items.iter().zip(rows.iter()).enumerate() {
-            let top = row_tops[index];
+        for (index, ((item, row), top)) in self
+            .items
+            .iter()
+            .zip(rows.iter())
+            .zip(row_tops.iter().copied())
+            .enumerate()
+        {
             let separator_x = row.columns.separator_x + dx;
             let dot_center = Pos2::new(separator_x, top + row.line_center);
             let dot_size = row.dot_size;
@@ -739,7 +802,8 @@ impl<'a> Widget for MaterialTimeline<'a> {
                     let next_x = next.columns.separator_x + dx;
                     let start = Pos2::new(separator_x, dot_center.y + dot_size / 2.0);
                     let end = Pos2::new(next_x, next_top + next.line_center - next.dot_size / 2.0);
-                    painter.line_segment([start, end], Stroke::new(CONNECTOR_WIDTH, outline));
+                    painter
+                        .line_segment([start, end], Stroke::new(CONNECTOR_WIDTH, connector_color));
                 }
             }
 
@@ -747,12 +811,14 @@ impl<'a> Widget for MaterialTimeline<'a> {
             let dot = item.dot.as_ref();
             let dot_color = match dot {
                 Some(d) => d.custom_color.unwrap_or(match d.color {
-                    TimelineDotColor::Grey => get_global_color("outline"),
+                    TimelineDotColor::Grey => m3.color(ColorRole::Outline),
                     TimelineDotColor::Inherit => on_surface,
-                    TimelineDotColor::Primary => get_global_color("primary"),
-                    TimelineDotColor::Secondary => get_global_color("secondary"),
-                    TimelineDotColor::Error => get_global_color("error"),
-                    TimelineDotColor::Info => get_global_color("tertiary"),
+                    TimelineDotColor::Primary => m3.color(ColorRole::Primary),
+                    TimelineDotColor::Secondary => m3.color(ColorRole::Secondary),
+                    TimelineDotColor::Error => m3.color(ColorRole::Error),
+                    TimelineDotColor::Info => m3.color(ColorRole::Tertiary),
+                    // M3 has no success or warning colour role: these
+                    // two stay fixed hues in every theme.
                     TimelineDotColor::Success => Color32::from_rgb(76, 175, 80),
                     TimelineDotColor::Warning => Color32::from_rgb(255, 152, 0),
                 }),
@@ -781,8 +847,8 @@ impl<'a> Widget for MaterialTimeline<'a> {
             };
             let icon_size = (dot_size * 0.7).max(10.0);
             if let Some(d) = dot {
+                let icon_rect = Rect::from_center_size(dot_center, Vec2::splat(icon_size));
                 if let Some(texture_id) = d.texture_icon {
-                    let icon_rect = Rect::from_center_size(dot_center, Vec2::splat(icon_size));
                     painter.image(
                         texture_id,
                         icon_rect,
@@ -790,13 +856,7 @@ impl<'a> Widget for MaterialTimeline<'a> {
                         Color32::WHITE,
                     );
                 } else if let Some(icon) = &d.icon {
-                    painter.text(
-                        dot_center,
-                        egui::Align2::CENTER_CENTER,
-                        crate::material_symbol::resolve_icon(icon),
-                        egui::FontId::proportional(icon_size),
-                        icon_color,
-                    );
+                    paint_dot_icon(&painter, icon_rect, icon, icon_size, icon_color);
                 }
             }
 
@@ -811,7 +871,7 @@ impl<'a> Widget for MaterialTimeline<'a> {
                 } + dx;
                 painter.galley(
                     Pos2::new(x, top + row.opposite_top),
-                    galley.clone(),
+                    Arc::clone(galley),
                     on_surface_variant,
                 );
             }
@@ -832,8 +892,22 @@ impl<'a> Widget for MaterialTimeline<'a> {
                     Sense::hover()
                 },
             );
-            if has_action && interact.hovered() {
-                painter.rect_filled(content_rect, 4.0, on_surface.gamma_multiply(0.04));
+
+            // M3 state layer (StateTokens) on an item with an action.
+            if has_action {
+                crate::a11y::button(
+                    &interact,
+                    true,
+                    item.content.as_deref().unwrap_or("Timeline item"),
+                );
+                crate::paint::paint_state_layer_animated(
+                    &painter,
+                    interact.id,
+                    content_rect,
+                    Shape::EXTRA_SMALL.corner_radius(content_rect, m3.layout_direction),
+                    on_surface,
+                    InteractionState::from_response(&interact),
+                );
             }
 
             if let Some(custom_render) = &item.content_custom {
@@ -854,7 +928,11 @@ impl<'a> Widget for MaterialTimeline<'a> {
                 } else {
                     right
                 } + dx;
-                painter.galley(Pos2::new(x, top + row.text_top), galley.clone(), on_surface);
+                painter.galley(
+                    Pos2::new(x, top + row.text_top),
+                    Arc::clone(galley),
+                    on_surface,
+                );
             }
 
             if has_action && interact.clicked() {
@@ -872,6 +950,7 @@ impl<'a> Widget for MaterialTimeline<'a> {
 ///
 /// # Example
 /// ```rust
+/// # use egui_material3::*;
 /// # egui::__run_test_ui(|ui| {
 /// ui.add(timeline()
 ///     .item(TimelineItem::new().content("Event 1"))

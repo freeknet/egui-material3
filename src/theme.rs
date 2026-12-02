@@ -1,3 +1,10 @@
+// ============================================================================
+// Module:       theme
+// Description:  Material Design 3 theming system.
+//
+// Dependencies: egui, serde, serde_json, ureq, eframe
+// ============================================================================
+
 //! Material Design 3 theming system
 //!
 //! This module provides a comprehensive theming system for Material Design 3 components,
@@ -22,6 +29,7 @@
 //!     load_fonts, load_themes, update_window_background
 //! };
 //!
+//! # let egui_ctx = egui::Context::default();
 //! // Setup fonts and themes (typically during app initialization)
 //! setup_google_fonts(Some("Roboto"));
 //! setup_local_fonts(Some("path/to/MaterialSymbols.ttf"));
@@ -29,7 +37,7 @@
 //!
 //! // Load prepared fonts and themes (accepts both &egui::Context and egui::Context)
 //! load_fonts(&egui_ctx);  // With reference
-//! load_fonts(egui_ctx);   // With owned context  
+//! load_fonts(egui_ctx.clone()); // With owned context
 //! load_themes();
 //!
 //! // Apply theme background (also flexible with context types)
@@ -73,6 +81,7 @@
 //! }
 //! ```
 
+use crate::tokens::{ColorRole, ColorScheme};
 use egui::{Color32, FontData, FontDefinitions, FontFamily};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -88,12 +97,40 @@ use std::io::Read;
 /// Global collection of prepared fonts before loading to context
 #[derive(Debug, Clone)]
 pub struct PreparedFont {
+    /// Name the font is registered under in egui.
     pub name: String,
+    /// The font file's bytes.
     pub data: Arc<FontData>,
+    /// Font families the font is added to.
     pub families: Vec<FontFamily>,
 }
 
 static PREPARED_FONTS: Mutex<Vec<PreparedFont>> = Mutex::new(Vec::new());
+
+/// The default text font: Roboto, bundled with the crate.
+pub const DEFAULT_FONT: &str = "Roboto";
+
+/// Contexts [`load_fonts`] was called with, reloaded when a background
+/// font download finishes.
+#[cfg(feature = "ondemand")]
+static FONT_CONTEXTS: Mutex<Vec<egui::Context>> = Mutex::new(Vec::new());
+
+/// Font downloads started by [`setup_google_fonts`] and not yet finished.
+#[cfg(feature = "ondemand")]
+static PENDING_DOWNLOADS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Whether a font download started by [`setup_google_fonts`] is still
+/// running. Always `false` without the `ondemand` feature.
+pub fn fonts_downloading() -> bool {
+    #[cfg(feature = "ondemand")]
+    {
+        PENDING_DOWNLOADS.load(std::sync::atomic::Ordering::SeqCst) > 0
+    }
+    #[cfg(not(feature = "ondemand"))]
+    {
+        false
+    }
+}
 
 /// A prepared Material Design theme ready for loading
 ///
@@ -112,7 +149,9 @@ static PREPARED_FONTS: Mutex<Vec<PreparedFont>> = Mutex::new(Vec::new());
 /// then activated by `load_themes()`.
 #[derive(Debug, Clone)]
 pub struct PreparedTheme {
+    /// Human-readable name of the theme.
     pub name: String,
+    /// The parsed theme file.
     pub theme_data: MaterialThemeFile,
 }
 
@@ -121,113 +160,230 @@ static PREPARED_THEMES: Mutex<Vec<PreparedTheme>> = Mutex::new(Vec::new());
 /// Material Design color scheme structure from JSON
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct MaterialScheme {
+    /// The `primary` color role, as a hex string.
     pub primary: String,
+    /// The `surfaceTint` color role, as a hex string.
     #[serde(rename = "surfaceTint")]
     pub surface_tint: String,
+    /// The `onPrimary` color role: content drawn on `primary`.
     #[serde(rename = "onPrimary")]
     pub on_primary: String,
+    /// The `primaryContainer` color role, as a hex string.
     #[serde(rename = "primaryContainer")]
     pub primary_container: String,
+    /// The `onPrimaryContainer` color role: content drawn on `primaryContainer`.
     #[serde(rename = "onPrimaryContainer")]
     pub on_primary_container: String,
+    /// The `secondary` color role, as a hex string.
     pub secondary: String,
+    /// The `onSecondary` color role: content drawn on `secondary`.
     #[serde(rename = "onSecondary")]
     pub on_secondary: String,
+    /// The `secondaryContainer` color role, as a hex string.
     #[serde(rename = "secondaryContainer")]
     pub secondary_container: String,
+    /// The `onSecondaryContainer` color role: content drawn on `secondaryContainer`.
     #[serde(rename = "onSecondaryContainer")]
     pub on_secondary_container: String,
+    /// The `tertiary` color role, as a hex string.
     pub tertiary: String,
+    /// The `onTertiary` color role: content drawn on `tertiary`.
     #[serde(rename = "onTertiary")]
     pub on_tertiary: String,
+    /// The `tertiaryContainer` color role, as a hex string.
     #[serde(rename = "tertiaryContainer")]
     pub tertiary_container: String,
+    /// The `onTertiaryContainer` color role: content drawn on `tertiaryContainer`.
     #[serde(rename = "onTertiaryContainer")]
     pub on_tertiary_container: String,
+    /// The `error` color role, as a hex string.
     pub error: String,
+    /// The `onError` color role: content drawn on `error`.
     #[serde(rename = "onError")]
     pub on_error: String,
+    /// The `errorContainer` color role, as a hex string.
     #[serde(rename = "errorContainer")]
     pub error_container: String,
+    /// The `onErrorContainer` color role: content drawn on `errorContainer`.
     #[serde(rename = "onErrorContainer")]
     pub on_error_container: String,
+    /// The `background` color role, as a hex string.
     pub background: String,
+    /// The `onBackground` color role: content drawn on `background`.
     #[serde(rename = "onBackground")]
     pub on_background: String,
+    /// The `surface` color role, as a hex string.
     pub surface: String,
+    /// The `onSurface` color role: content drawn on `surface`.
     #[serde(rename = "onSurface")]
     pub on_surface: String,
+    /// The `surfaceVariant` color role, as a hex string.
     #[serde(rename = "surfaceVariant")]
     pub surface_variant: String,
+    /// The `onSurfaceVariant` color role: content drawn on `surfaceVariant`.
     #[serde(rename = "onSurfaceVariant")]
     pub on_surface_variant: String,
+    /// The `outline` color role, used for borders, as a hex string.
     pub outline: String,
+    /// The `outlineVariant` color role, used for subtle borders, as a hex string.
     #[serde(rename = "outlineVariant")]
     pub outline_variant: String,
+    /// The `shadow` color role, as a hex string.
     pub shadow: String,
+    /// The `scrim` color role, used behind modal surfaces, as a hex string.
     pub scrim: String,
+    /// The `inverseSurface` color role, as a hex string.
     #[serde(rename = "inverseSurface")]
     pub inverse_surface: String,
+    /// The `inverseOnSurface` color role: content drawn on `inverseSurface`.
     #[serde(rename = "inverseOnSurface")]
     pub inverse_on_surface: String,
+    /// The `inversePrimary` color role, as a hex string.
     #[serde(rename = "inversePrimary")]
     pub inverse_primary: String,
+    /// The `primaryFixed` color role, as a hex string.
     #[serde(rename = "primaryFixed")]
     pub primary_fixed: String,
+    /// The `onPrimaryFixed` color role: content drawn on `primaryFixed`.
     #[serde(rename = "onPrimaryFixed")]
     pub on_primary_fixed: String,
+    /// The `primaryFixedDim` color role, as a hex string.
     #[serde(rename = "primaryFixedDim")]
     pub primary_fixed_dim: String,
+    /// The `onPrimaryFixedVariant` color role, as a hex string.
     #[serde(rename = "onPrimaryFixedVariant")]
     pub on_primary_fixed_variant: String,
+    /// The `secondaryFixed` color role, as a hex string.
     #[serde(rename = "secondaryFixed")]
     pub secondary_fixed: String,
+    /// The `onSecondaryFixed` color role: content drawn on `secondaryFixed`.
     #[serde(rename = "onSecondaryFixed")]
     pub on_secondary_fixed: String,
+    /// The `secondaryFixedDim` color role, as a hex string.
     #[serde(rename = "secondaryFixedDim")]
     pub secondary_fixed_dim: String,
+    /// The `onSecondaryFixedVariant` color role, as a hex string.
     #[serde(rename = "onSecondaryFixedVariant")]
     pub on_secondary_fixed_variant: String,
+    /// The `tertiaryFixed` color role, as a hex string.
     #[serde(rename = "tertiaryFixed")]
     pub tertiary_fixed: String,
+    /// The `onTertiaryFixed` color role: content drawn on `tertiaryFixed`.
     #[serde(rename = "onTertiaryFixed")]
     pub on_tertiary_fixed: String,
+    /// The `tertiaryFixedDim` color role, as a hex string.
     #[serde(rename = "tertiaryFixedDim")]
     pub tertiary_fixed_dim: String,
+    /// The `onTertiaryFixedVariant` color role, as a hex string.
     #[serde(rename = "onTertiaryFixedVariant")]
     pub on_tertiary_fixed_variant: String,
+    /// The `surfaceDim` color role, as a hex string.
     #[serde(rename = "surfaceDim")]
     pub surface_dim: String,
+    /// The `surfaceBright` color role, as a hex string.
     #[serde(rename = "surfaceBright")]
     pub surface_bright: String,
+    /// The `surfaceContainerLowest` color role, as a hex string.
     #[serde(rename = "surfaceContainerLowest")]
     pub surface_container_lowest: String,
+    /// The `surfaceContainerLow` color role, as a hex string.
     #[serde(rename = "surfaceContainerLow")]
     pub surface_container_low: String,
+    /// The `surfaceContainer` color role, as a hex string.
     #[serde(rename = "surfaceContainer")]
     pub surface_container: String,
+    /// The `surfaceContainerHigh` color role, as a hex string.
     #[serde(rename = "surfaceContainerHigh")]
     pub surface_container_high: String,
+    /// The `surfaceContainerHighest` color role, as a hex string.
     #[serde(rename = "surfaceContainerHighest")]
     pub surface_container_highest: String,
 }
 
+impl MaterialScheme {
+    /// The hex string this scheme holds for `role`.
+    pub fn hex(&self, role: ColorRole) -> &str {
+        match role {
+            ColorRole::Primary => &self.primary,
+            ColorRole::SurfaceTint => &self.surface_tint,
+            ColorRole::OnPrimary => &self.on_primary,
+            ColorRole::PrimaryContainer => &self.primary_container,
+            ColorRole::OnPrimaryContainer => &self.on_primary_container,
+            ColorRole::Secondary => &self.secondary,
+            ColorRole::OnSecondary => &self.on_secondary,
+            ColorRole::SecondaryContainer => &self.secondary_container,
+            ColorRole::OnSecondaryContainer => &self.on_secondary_container,
+            ColorRole::Tertiary => &self.tertiary,
+            ColorRole::OnTertiary => &self.on_tertiary,
+            ColorRole::TertiaryContainer => &self.tertiary_container,
+            ColorRole::OnTertiaryContainer => &self.on_tertiary_container,
+            ColorRole::Error => &self.error,
+            ColorRole::OnError => &self.on_error,
+            ColorRole::ErrorContainer => &self.error_container,
+            ColorRole::OnErrorContainer => &self.on_error_container,
+            ColorRole::Background => &self.background,
+            ColorRole::OnBackground => &self.on_background,
+            ColorRole::Surface => &self.surface,
+            ColorRole::OnSurface => &self.on_surface,
+            ColorRole::SurfaceVariant => &self.surface_variant,
+            ColorRole::OnSurfaceVariant => &self.on_surface_variant,
+            ColorRole::Outline => &self.outline,
+            ColorRole::OutlineVariant => &self.outline_variant,
+            ColorRole::Shadow => &self.shadow,
+            ColorRole::Scrim => &self.scrim,
+            ColorRole::InverseSurface => &self.inverse_surface,
+            ColorRole::InverseOnSurface => &self.inverse_on_surface,
+            ColorRole::InversePrimary => &self.inverse_primary,
+            ColorRole::PrimaryFixed => &self.primary_fixed,
+            ColorRole::OnPrimaryFixed => &self.on_primary_fixed,
+            ColorRole::PrimaryFixedDim => &self.primary_fixed_dim,
+            ColorRole::OnPrimaryFixedVariant => &self.on_primary_fixed_variant,
+            ColorRole::SecondaryFixed => &self.secondary_fixed,
+            ColorRole::OnSecondaryFixed => &self.on_secondary_fixed,
+            ColorRole::SecondaryFixedDim => &self.secondary_fixed_dim,
+            ColorRole::OnSecondaryFixedVariant => &self.on_secondary_fixed_variant,
+            ColorRole::TertiaryFixed => &self.tertiary_fixed,
+            ColorRole::OnTertiaryFixed => &self.on_tertiary_fixed,
+            ColorRole::TertiaryFixedDim => &self.tertiary_fixed_dim,
+            ColorRole::OnTertiaryFixedVariant => &self.on_tertiary_fixed_variant,
+            ColorRole::SurfaceDim => &self.surface_dim,
+            ColorRole::SurfaceBright => &self.surface_bright,
+            ColorRole::SurfaceContainerLowest => &self.surface_container_lowest,
+            ColorRole::SurfaceContainerLow => &self.surface_container_low,
+            ColorRole::SurfaceContainer => &self.surface_container,
+            ColorRole::SurfaceContainerHigh => &self.surface_container_high,
+            ColorRole::SurfaceContainerHighest => &self.surface_container_highest,
+        }
+    }
+}
+
+/// A Material Design theme file, as exported in JSON by the Material Theme Builder.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct MaterialThemeFile {
+    /// Free-text description of the theme.
     pub description: String,
+    /// The seed color the theme was generated from, as a hex string.
     pub seed: String,
+    /// The core colors of the theme, by name, as hex strings.
     #[serde(rename = "coreColors")]
     pub core_colors: HashMap<String, String>,
+    /// Extra custom colors defined in the theme, kept as raw JSON.
     #[serde(rename = "extendedColors")]
     pub extended_colors: Vec<serde_json::Value>,
+    /// The color schemes, keyed by name such as `light` or `dark-high-contrast`.
     pub schemes: HashMap<String, MaterialScheme>,
+    /// The tonal palettes, by palette name and then tone.
     pub palettes: HashMap<String, HashMap<String, String>>,
 }
 
+/// Contrast level of the color scheme to use.
 #[derive(Clone, Debug, Copy, PartialEq)]
 pub enum ContrastLevel {
+    /// The standard contrast scheme.
     Normal,
+    /// The medium-contrast scheme.
     Medium,
+    /// The high-contrast scheme.
     High,
 }
 
@@ -254,10 +410,14 @@ impl std::str::FromStr for ContrastLevel {
     }
 }
 
+/// Whether the light or dark color scheme is used.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum ThemeMode {
+    /// Always use the light scheme.
     Light,
+    /// Always use the dark scheme.
     Dark,
+    /// Follow the system or egui dark-mode setting.
     #[default]
     Auto,
 }
@@ -288,10 +448,15 @@ impl std::str::FromStr for ThemeMode {
 /// Global theme context that can be shared across all Material components
 #[derive(Clone, Debug)]
 pub struct MaterialThemeContext {
+    /// The requested light, dark or automatic mode.
     pub theme_mode: ThemeMode,
+    /// The contrast level of the scheme in use.
     pub contrast_level: ContrastLevel,
+    /// The loaded theme file, if any; `None` falls back to the built-in colors.
     pub material_theme: Option<MaterialThemeFile>,
+    /// Colors that override the scheme, by color role name.
     pub selected_colors: HashMap<String, Color32>,
+    /// Whether the dark scheme is currently in use.
     pub dark_mode: bool,
 }
 
@@ -652,49 +817,140 @@ fn get_default_material_theme() -> MaterialThemeFile {
 }
 
 impl MaterialThemeContext {
+    /// Prepares `font_name` at weights 400, 500 and 700, so the Medium and
+    /// Bold type styles render in a real Medium and Bold face.
+    ///
+    /// `None` and `"Roboto"` (the Material 3 typeface) use the Roboto faces
+    /// bundled with the crate (see [`crate::fonts`]). Any other font is read
+    /// from `resources/<font-name>.ttf` (400) and
+    /// `resources/<font-name>-<weight>.ttf`. With the `ondemand` feature,
+    /// weights missing locally are downloaded from Google Fonts on a
+    /// background thread; this call does not wait for them. When they
+    /// arrive they are saved under `resources/`, prepared, and every context
+    /// [`load_fonts`] was called with gets them and a repaint
+    /// ([`fonts_downloading`] reports whether any are still on the way).
+    ///
+    /// Weight 400 becomes the default proportional font; each weight is
+    /// also registered as the family `plain-<weight>` that the type scale
+    /// uses.
     pub fn setup_fonts(font_name: Option<&str>) {
-        let font_name = font_name.unwrap_or("Google Sans Code");
-
-        // Check if font exists in resources directory first
-        let font_file_path = format!(
-            "resources/{}.ttf",
-            font_name.replace(" ", "-").to_lowercase()
-        );
-
-        let font_data = if std::path::Path::new(&font_file_path).exists() {
-            // Use local font file with include_bytes!
-            Self::load_local_font(&font_file_path)
-        } else {
-            // Download font from Google Fonts at runtime (only if ondemand feature is enabled)
-            #[cfg(feature = "ondemand")]
-            {
-                Self::download_google_font(font_name)
+        let font_name = font_name.unwrap_or(DEFAULT_FONT);
+        if font_name == DEFAULT_FONT {
+            for (weight, _, bytes) in crate::fonts::ROBOTO {
+                Self::prepare_weight(DEFAULT_FONT, weight, bytes.to_vec());
             }
-            #[cfg(not(feature = "ondemand"))]
-            {
-                eprintln!(
-                    "Font '{}' not found locally and ondemand feature is not enabled",
-                    font_name
-                );
-                None
+            return;
+        }
+        let slug = font_name.replace(" ", "-").to_lowercase();
+        let path_for = move |weight: u16| {
+            if weight == crate::tokens::typography::WEIGHT_REGULAR {
+                format!("resources/{slug}.ttf")
+            } else {
+                format!("resources/{slug}-{weight}.ttf")
             }
         };
 
-        if let Some(data) = font_data {
-            let font_family_name = font_name.replace(" ", "");
+        let local: Vec<(u16, Vec<u8>)> = crate::tokens::typography::WEIGHTS
+            .iter()
+            .filter_map(|&w| Self::load_local_font(&path_for(w)).map(|d| (w, d)))
+            .collect();
 
-            let prepared_font = PreparedFont {
-                name: font_family_name.clone(),
-                data: Arc::new(FontData::from_owned(data)),
-                families: vec![FontFamily::Proportional, FontFamily::Monospace],
-            };
-
-            if let Ok(mut fonts) = PREPARED_FONTS.lock() {
-                // Remove any existing font with the same name
-                fonts.retain(|f| f.name != font_family_name);
-                fonts.push(prepared_font);
-            }
+        let family_name = font_name.replace(" ", "");
+        let have: Vec<u16> = local.iter().map(|(w, _)| *w).collect();
+        for (weight, data) in local {
+            Self::prepare_weight(&family_name, weight, data);
         }
+        if have.len() == crate::tokens::typography::WEIGHTS.len() {
+            return;
+        }
+
+        #[cfg(feature = "ondemand")]
+        Self::download_in_background(font_name.to_owned(), family_name, have, path_for);
+        #[cfg(not(feature = "ondemand"))]
+        if have.is_empty() {
+            eprintln!(
+                "Font '{}' not found locally and ondemand feature is not enabled",
+                font_name
+            );
+        }
+    }
+
+    /// Downloads the weights of `font_name` not in `have` on a new thread,
+    /// then prepares them and reloads the fonts of every context
+    /// [`load_fonts`] has seen.
+    #[cfg(feature = "ondemand")]
+    fn download_in_background(
+        font_name: String,
+        family_name: String,
+        have: Vec<u16>,
+        path_for: impl Fn(u16) -> String + Send + 'static,
+    ) {
+        use std::sync::atomic::Ordering;
+        PENDING_DOWNLOADS.fetch_add(1, Ordering::SeqCst);
+        let spawned = std::thread::Builder::new()
+            .name(format!("egui-material3 font {font_name}"))
+            .spawn(move || {
+                let mut got_any = false;
+                for (weight, data) in Self::download_google_font(&font_name) {
+                    if have.contains(&weight) {
+                        continue;
+                    }
+                    let target = path_for(weight);
+                    if std::fs::write(&target, &data).is_ok() {
+                        eprintln!("Font '{font_name}' {weight} saved to {target}");
+                    }
+                    Self::prepare_weight(&family_name, weight, data);
+                    got_any = true;
+                }
+                PENDING_DOWNLOADS.fetch_sub(1, Ordering::SeqCst);
+                if got_any {
+                    let contexts = FONT_CONTEXTS.lock().map(|c| c.clone()).unwrap_or_default();
+                    for ctx in contexts {
+                        Self::load_fonts(&ctx);
+                        ctx.request_repaint();
+                    }
+                }
+            });
+        if let Err(e) = spawned {
+            PENDING_DOWNLOADS.fetch_sub(1, Ordering::SeqCst);
+            eprintln!("Could not start the font download: {e}");
+        }
+    }
+
+    /// Registers one weight of a font family; see [`Self::setup_fonts`].
+    fn prepare_weight(family_name: &str, weight: u16, data: Vec<u8>) {
+        let regular = weight == crate::tokens::typography::WEIGHT_REGULAR;
+        let name = if regular {
+            family_name.to_owned()
+        } else {
+            format!("{family_name}-{weight}")
+        };
+        let weight_family =
+            FontFamily::Name(crate::tokens::typography::weight_family_name(weight).into());
+        let families = if regular {
+            vec![
+                FontFamily::Proportional,
+                FontFamily::Monospace,
+                weight_family,
+            ]
+        } else {
+            vec![weight_family]
+        };
+        let prepared_font = PreparedFont {
+            name: name.clone(),
+            data: Arc::new(FontData::from_owned(data)),
+            families,
+        };
+        if let Ok(mut fonts) = PREPARED_FONTS.lock() {
+            fonts.retain(|f| f.name != name);
+            fonts.push(prepared_font);
+        }
+    }
+
+    /// Prepares one weight (400, 500 or 700) of a font from bytes. Weight 400
+    /// also becomes the default proportional font.
+    pub fn setup_font_weight_from_bytes(font_name: &str, weight: u16, font_data: &[u8]) {
+        Self::prepare_weight(font_name, weight, font_data.to_vec());
     }
 
     fn load_local_font(font_path: &str) -> Option<Vec<u8>> {
@@ -703,87 +959,57 @@ impl MaterialThemeContext {
 
     // On-demand font downloading feature - downloads Google Fonts at runtime when ondemand feature is enabled
     #[cfg(feature = "ondemand")]
-    fn download_google_font(font_name: &str) -> Option<Vec<u8>> {
-        // Convert font name to Google Fonts URL format
-        let font_url_name = font_name.replace(" ", "+");
-
-        // First, get the CSS file to find the actual font URL
+    fn download_google_font(font_name: &str) -> Vec<(u16, Vec<u8>)> {
         let css_url = format!(
-            "https://fonts.googleapis.com/css2?family={}:wght@400&display=swap",
-            font_url_name
+            "https://fonts.googleapis.com/css2?family={}:wght@400;500;700&display=swap",
+            font_name.replace(" ", "+")
         );
-
-        match ureq::get(&css_url)
+        let css = match ureq::get(&css_url)
             .set(
                 "User-Agent",
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
             )
             .call()
         {
-            Ok(response) => {
-                let css_content = response.into_string().ok()?;
-
-                // Parse CSS to find TTF URL
-                let font_url = Self::extract_font_url_from_css(&css_content)?;
-
-                // Download the actual font file
-                match ureq::get(&font_url).call() {
-                    Ok(font_response) => {
-                        let mut font_data = Vec::new();
-                        if font_response
-                            .into_reader()
-                            .read_to_end(&mut font_data)
-                            .is_ok()
-                        {
-                            // Save font to resources directory for future use
-                            let target_path = format!(
-                                "resources/{}.ttf",
-                                font_name.replace(" ", "-").to_lowercase()
-                            );
-                            if let Ok(()) = std::fs::write(&target_path, &font_data) {
-                                eprintln!(
-                                    "Font '{}' downloaded and saved to {}",
-                                    font_name, target_path
-                                );
-                            }
-                            Some(font_data)
-                        } else {
-                            eprintln!("Failed to read font data for '{}'", font_name);
-                            None
-                        }
-                    }
-                    Err(e) => {
-                        eprintln!("Failed to download font '{}': {}", font_name, e);
-                        None
-                    }
-                }
-            }
+            Ok(response) => response.into_string().unwrap_or_default(),
             Err(e) => {
                 eprintln!("Failed to fetch CSS for font '{}': {}", font_name, e);
-                None
+                return Vec::new();
             }
-        }
-    }
-
-    #[cfg(feature = "ondemand")]
-    fn extract_font_url_from_css(css_content: &str) -> Option<String> {
-        // Look for TTF URLs in the CSS content
-        // Google Fonts CSS contains lines like: src: url(https://fonts.gstatic.com/...) format('truetype');
-        for line in css_content.lines() {
-            if line.contains("src:") && line.contains("url(") && line.contains("format('truetype')")
-            {
-                if let Some(start) = line.find("url(") {
-                    let start = start + 4; // Skip "url("
-                    if let Some(end) = line[start..].find(")") {
-                        let url = &line[start..start + end];
-                        return Some(url.to_string());
+        };
+        let mut faces = Vec::new();
+        for (weight, url) in Self::extract_font_urls_from_css(&css) {
+            match ureq::get(&url).call() {
+                Ok(font_response) => {
+                    let mut data = Vec::new();
+                    if font_response.into_reader().read_to_end(&mut data).is_ok() {
+                        faces.push((weight, data));
                     }
                 }
+                Err(e) => eprintln!("Failed to download font '{}' {}: {}", font_name, weight, e),
             }
         }
-        None
+        faces
     }
 
+    /// The (weight, TTF URL) of each `@font-face` block in Google Fonts CSS.
+    #[cfg(feature = "ondemand")]
+    fn extract_font_urls_from_css(css_content: &str) -> Vec<(u16, String)> {
+        css_content
+            .split("@font-face")
+            .filter_map(|block| {
+                let weight = block
+                    .split_once("font-weight:")
+                    .and_then(|(_, rest)| rest.split(';').next())
+                    .and_then(|w| w.trim().parse::<u16>().ok())?;
+                let (_, rest) = block.split_once("url(")?;
+                let (url, _) = rest.split_once(')')?;
+                Some((weight, url.to_string()))
+            })
+            .collect()
+    }
+
+    /// Prepares a custom text font from a font file on disk, named after the file.
     pub fn setup_local_fonts(font_path: Option<&str>) {
         // let default_material_symbols_path =
         //     "resources/MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf";
@@ -813,7 +1039,16 @@ impl MaterialThemeContext {
                     let prepared_font = PreparedFont {
                         name: font_name.clone(),
                         data: Arc::new(FontData::from_owned(data)),
-                        families: vec![FontFamily::Proportional, FontFamily::Monospace],
+                        families: vec![
+                            FontFamily::Proportional,
+                            FontFamily::Monospace,
+                            FontFamily::Name(
+                                crate::tokens::typography::weight_family_name(
+                                    crate::tokens::typography::WEIGHT_REGULAR,
+                                )
+                                .into(),
+                            ),
+                        ],
                     };
 
                     if let Ok(mut fonts) = PREPARED_FONTS.lock() {
@@ -845,11 +1080,21 @@ impl MaterialThemeContext {
         // }
     }
 
+    /// Prepares a font from bytes under the given name, replacing one of the same name.
     pub fn setup_local_fonts_from_bytes(font_name: &str, font_data: &[u8]) {
         let prepared_font = PreparedFont {
             name: font_name.to_owned(),
             data: Arc::new(FontData::from_owned(font_data.to_vec())),
-            families: vec![FontFamily::Proportional, FontFamily::Monospace],
+            families: vec![
+                FontFamily::Proportional,
+                FontFamily::Monospace,
+                FontFamily::Name(
+                    crate::tokens::typography::weight_family_name(
+                        crate::tokens::typography::WEIGHT_REGULAR,
+                    )
+                    .into(),
+                ),
+            ],
         };
 
         if let Ok(mut fonts) = PREPARED_FONTS.lock() {
@@ -941,54 +1186,62 @@ impl MaterialThemeContext {
                     material_theme: Some(theme.theme_data.clone()),
                     ..Default::default()
                 };
-                update_global_theme(theme_context);
+                set_process_default(theme_context);
             }
         }
     }
 
-    /// Load all prepared fonts to the egui context
+    /// Load all prepared fonts to the egui context.
+    ///
+    /// The bundled Material Symbols are always loaded (see
+    /// [`crate::fonts`]), and so is the bundled Roboto unless a text font
+    /// was prepared, in which case that font is the default instead.
     pub fn load_fonts(ctx: &egui::Context) {
         let mut fonts = FontDefinitions::default();
 
         if let Ok(prepared_fonts) = PREPARED_FONTS.lock() {
+            let has_text_font = prepared_fonts.iter().any(|f| {
+                !f.name.contains("MaterialSymbols")
+                    && f.families.contains(&FontFamily::Proportional)
+            });
+            if !has_text_font {
+                crate::fonts::add_roboto(&mut fonts);
+            }
+            crate::fonts::add_symbols(&mut fonts);
+
             for prepared_font in prepared_fonts.iter() {
                 // Add font data
                 fonts
                     .font_data
                     .insert(prepared_font.name.clone(), prepared_font.data.clone());
 
-                // Add to font families
+                // Text fonts go to the front of their families, icon fonts
+                // and monospace fallbacks to the back.
+                let is_icon_font = prepared_font.name.contains("MaterialSymbols");
                 for family in &prepared_font.families {
-                    match family {
-                        FontFamily::Proportional => {
-                            // Google fonts go to the front, icon fonts go to the back
-                            if prepared_font.name.contains("MaterialSymbols") {
-                                fonts
-                                    .families
-                                    .entry(FontFamily::Proportional)
-                                    .or_default()
-                                    .push(prepared_font.name.clone());
-                            } else {
-                                fonts
-                                    .families
-                                    .entry(FontFamily::Proportional)
-                                    .or_default()
-                                    .insert(0, prepared_font.name.clone());
-                            }
-                        }
-                        FontFamily::Monospace => {
-                            fonts
-                                .families
-                                .entry(FontFamily::Monospace)
-                                .or_default()
-                                .push(prepared_font.name.clone());
-                        }
-                        _ => {}
+                    let to_front = !is_icon_font && *family != FontFamily::Monospace;
+                    let list = fonts.families.entry(family.clone()).or_default();
+                    list.retain(|name| name != &prepared_font.name);
+                    if to_front {
+                        list.insert(0, prepared_font.name.clone());
+                    } else {
+                        list.push(prepared_font.name.clone());
                     }
                 }
             }
         }
 
+        // Every weight family exists, falling back to the proportional fonts
+        // (and so to egui's defaults) for glyphs or weights not loaded.
+        crate::fonts::complete_weight_families(&mut fonts);
+
+        crate::tokens::typography::record_font_families(ctx, &fonts);
+        #[cfg(feature = "ondemand")]
+        if let Ok(mut contexts) = FONT_CONTEXTS.lock() {
+            if !contexts.iter().any(|c| c == ctx) {
+                contexts.push(ctx.clone());
+            }
+        }
         ctx.set_fonts(fonts);
     }
 
@@ -1030,138 +1283,29 @@ impl MaterialThemeContext {
         }
     }
 
+    /// Parses a `#RRGGBB` hex string into a color, or `None` if it is malformed.
     pub fn hex_to_color32(hex: &str) -> Option<Color32> {
-        if hex.starts_with('#') && hex.len() == 7 {
-            if let Ok(r) = u8::from_str_radix(&hex[1..3], 16) {
-                if let Ok(g) = u8::from_str_radix(&hex[3..5], 16) {
-                    if let Ok(b) = u8::from_str_radix(&hex[5..7], 16) {
-                        return Some(Color32::from_rgb(r, g, b));
-                    }
-                }
-            }
-        }
-        None
+        let digits = hex.strip_prefix('#').filter(|d| d.len() == 6)?;
+        let channel =
+            |range: std::ops::Range<usize>| u8::from_str_radix(digits.get(range)?, 16).ok();
+        Some(Color32::from_rgb(
+            channel(0..2)?,
+            channel(2..4)?,
+            channel(4..6)?,
+        ))
     }
 
+    /// Formats a color as a `#RRGGBB` hex string, ignoring alpha.
     pub fn color32_to_hex(color: Color32) -> String {
         format!("#{:02X}{:02X}{:02X}", color.r(), color.g(), color.b())
     }
 
+    /// Color of a role by its camelCase name, for the current light/dark state.
+    ///
+    /// Unknown names return `Color32::GRAY` (and log in debug builds);
+    /// prefer the typed [`MaterialThemeContext::color`].
     pub fn get_color_by_name(&self, name: &str) -> Color32 {
-        if let Some(color) = self.selected_colors.get(name) {
-            return *color;
-        }
-
-        if let Some(scheme) = self.get_current_scheme() {
-            let hex = match name {
-                "primary" => &scheme.primary,
-                "surfaceTint" => &scheme.surface_tint,
-                "onPrimary" => &scheme.on_primary,
-                "primaryContainer" => &scheme.primary_container,
-                "onPrimaryContainer" => &scheme.on_primary_container,
-                "secondary" => &scheme.secondary,
-                "onSecondary" => &scheme.on_secondary,
-                "secondaryContainer" => &scheme.secondary_container,
-                "onSecondaryContainer" => &scheme.on_secondary_container,
-                "tertiary" => &scheme.tertiary,
-                "onTertiary" => &scheme.on_tertiary,
-                "tertiaryContainer" => &scheme.tertiary_container,
-                "onTertiaryContainer" => &scheme.on_tertiary_container,
-                "error" => &scheme.error,
-                "onError" => &scheme.on_error,
-                "errorContainer" => &scheme.error_container,
-                "onErrorContainer" => &scheme.on_error_container,
-                "background" => &scheme.background,
-                "onBackground" => &scheme.on_background,
-                "surface" => &scheme.surface,
-                "onSurface" => &scheme.on_surface,
-                "surfaceVariant" => &scheme.surface_variant,
-                "onSurfaceVariant" => &scheme.on_surface_variant,
-                "outline" => &scheme.outline,
-                "outlineVariant" => &scheme.outline_variant,
-                "shadow" => &scheme.shadow,
-                "scrim" => &scheme.scrim,
-                "inverseSurface" => &scheme.inverse_surface,
-                "inverseOnSurface" => &scheme.inverse_on_surface,
-                "inversePrimary" => &scheme.inverse_primary,
-                "primaryFixed" => &scheme.primary_fixed,
-                "onPrimaryFixed" => &scheme.on_primary_fixed,
-                "primaryFixedDim" => &scheme.primary_fixed_dim,
-                "onPrimaryFixedVariant" => &scheme.on_primary_fixed_variant,
-                "secondaryFixed" => &scheme.secondary_fixed,
-                "onSecondaryFixed" => &scheme.on_secondary_fixed,
-                "secondaryFixedDim" => &scheme.secondary_fixed_dim,
-                "onSecondaryFixedVariant" => &scheme.on_secondary_fixed_variant,
-                "tertiaryFixed" => &scheme.tertiary_fixed,
-                "onTertiaryFixed" => &scheme.on_tertiary_fixed,
-                "tertiaryFixedDim" => &scheme.tertiary_fixed_dim,
-                "onTertiaryFixedVariant" => &scheme.on_tertiary_fixed_variant,
-                "surfaceDim" => &scheme.surface_dim,
-                "surfaceBright" => &scheme.surface_bright,
-                "surfaceContainerLowest" => &scheme.surface_container_lowest,
-                "surfaceContainerLow" => &scheme.surface_container_low,
-                "surfaceContainer" => &scheme.surface_container,
-                "surfaceContainerHigh" => &scheme.surface_container_high,
-                "surfaceContainerHighest" => &scheme.surface_container_highest,
-                _ => return Color32::GRAY, // fallback
-            };
-
-            Self::hex_to_color32(hex).unwrap_or(Color32::GRAY)
-        } else {
-            // Fallback colors when no theme is loaded (using material-theme4.json light values)
-            match name {
-                "primary" => Color32::from_rgb(72, 103, 47), // #48672F
-                "surfaceTint" => Color32::from_rgb(72, 103, 47), // #48672F
-                "onPrimary" => Color32::WHITE,               // #FFFFFF
-                "primaryContainer" => Color32::from_rgb(200, 238, 168), // #C8EEA8
-                "onPrimaryContainer" => Color32::from_rgb(49, 79, 25), // #314F19
-                "secondary" => Color32::from_rgb(86, 98, 75), // #56624B
-                "onSecondary" => Color32::WHITE,             // #FFFFFF
-                "secondaryContainer" => Color32::from_rgb(218, 231, 201), // #DAE7C9
-                "onSecondaryContainer" => Color32::from_rgb(63, 74, 52), // #3F4A34
-                "tertiary" => Color32::from_rgb(56, 102, 101), // #386665
-                "onTertiary" => Color32::WHITE,              // #FFFFFF
-                "tertiaryContainer" => Color32::from_rgb(187, 236, 234), // #BBECEA
-                "onTertiaryContainer" => Color32::from_rgb(30, 78, 77), // #1E4E4D
-                "error" => Color32::from_rgb(186, 26, 26),   // #BA1A1A
-                "onError" => Color32::WHITE,                 // #FFFFFF
-                "errorContainer" => Color32::from_rgb(255, 218, 214), // #FFDAD6
-                "onErrorContainer" => Color32::from_rgb(147, 0, 10), // #93000A
-                "background" => Color32::from_rgb(249, 250, 239), // #F9FAEF
-                "onBackground" => Color32::from_rgb(25, 29, 22), // #191D16
-                "surface" => Color32::from_rgb(249, 250, 239), // #F9FAEF
-                "onSurface" => Color32::from_rgb(25, 29, 22), // #191D16
-                "surfaceVariant" => Color32::from_rgb(224, 228, 214), // #E0E4D6
-                "onSurfaceVariant" => Color32::from_rgb(68, 72, 62), // #44483E
-                "outline" => Color32::from_rgb(116, 121, 109), // #74796D
-                "outlineVariant" => Color32::from_rgb(196, 200, 186), // #C4C8BA
-                "shadow" => Color32::BLACK,                  // #000000
-                "scrim" => Color32::BLACK,                   // #000000
-                "inverseSurface" => Color32::from_rgb(46, 49, 42), // #2E312A
-                "inverseOnSurface" => Color32::from_rgb(240, 242, 231), // #F0F2E7
-                "inversePrimary" => Color32::from_rgb(173, 210, 142), // #ADD28E
-                "primaryFixed" => Color32::from_rgb(200, 238, 168), // #C8EEA8
-                "onPrimaryFixed" => Color32::from_rgb(11, 32, 0), // #0B2000
-                "primaryFixedDim" => Color32::from_rgb(173, 210, 142), // #ADD28E
-                "onPrimaryFixedVariant" => Color32::from_rgb(49, 79, 25), // #314F19
-                "secondaryFixed" => Color32::from_rgb(218, 231, 201), // #DAE7C9
-                "onSecondaryFixed" => Color32::from_rgb(20, 30, 12), // #141E0C
-                "secondaryFixedDim" => Color32::from_rgb(190, 203, 174), // #BECBAE
-                "onSecondaryFixedVariant" => Color32::from_rgb(63, 74, 52), // #3F4A34
-                "tertiaryFixed" => Color32::from_rgb(187, 236, 234), // #BBECEA
-                "onTertiaryFixed" => Color32::from_rgb(0, 32, 31), // #00201F
-                "tertiaryFixedDim" => Color32::from_rgb(160, 207, 206), // #A0CFCE
-                "onTertiaryFixedVariant" => Color32::from_rgb(30, 78, 77), // #1E4E4D
-                "surfaceDim" => Color32::from_rgb(217, 219, 209), // #D9DBD1
-                "surfaceBright" => Color32::from_rgb(249, 250, 239), // #F9FAEF
-                "surfaceContainerLowest" => Color32::WHITE,  // #FFFFFF
-                "surfaceContainerLow" => Color32::from_rgb(243, 245, 234), // #F3F5EA
-                "surfaceContainer" => Color32::from_rgb(237, 239, 228), // #EDEFE4
-                "surfaceContainerHigh" => Color32::from_rgb(231, 233, 222), // #E7E9DE
-                "surfaceContainerHighest" => Color32::from_rgb(226, 227, 217), // #E2E3D9
-                _ => Color32::GRAY,
-            }
-        }
+        self.get_color_by_name_for_mode(name, self.dark_mode)
     }
 
     /// Set dark mode state for token swapping
@@ -1174,130 +1318,134 @@ impl MaterialThemeContext {
         if let Some(color) = self.selected_colors.get(name) {
             return *color;
         }
-
-        if let Some(scheme) = self.get_scheme_for_mode(dark_mode) {
-            let hex = match name {
-                "primary" => &scheme.primary,
-                "surfaceTint" => &scheme.surface_tint,
-                "onPrimary" => &scheme.on_primary,
-                "primaryContainer" => &scheme.primary_container,
-                "onPrimaryContainer" => &scheme.on_primary_container,
-                "secondary" => &scheme.secondary,
-                "onSecondary" => &scheme.on_secondary,
-                "secondaryContainer" => &scheme.secondary_container,
-                "onSecondaryContainer" => &scheme.on_secondary_container,
-                "tertiary" => &scheme.tertiary,
-                "onTertiary" => &scheme.on_tertiary,
-                "tertiaryContainer" => &scheme.tertiary_container,
-                "onTertiaryContainer" => &scheme.on_tertiary_container,
-                "error" => &scheme.error,
-                "onError" => &scheme.on_error,
-                "errorContainer" => &scheme.error_container,
-                "onErrorContainer" => &scheme.on_error_container,
-                "background" => &scheme.background,
-                "onBackground" => &scheme.on_background,
-                "surface" => &scheme.surface,
-                "onSurface" => &scheme.on_surface,
-                "surfaceVariant" => &scheme.surface_variant,
-                "onSurfaceVariant" => &scheme.on_surface_variant,
-                "outline" => &scheme.outline,
-                "outlineVariant" => &scheme.outline_variant,
-                "shadow" => &scheme.shadow,
-                "scrim" => &scheme.scrim,
-                "inverseSurface" => &scheme.inverse_surface,
-                "inverseOnSurface" => &scheme.inverse_on_surface,
-                "inversePrimary" => &scheme.inverse_primary,
-                "primaryFixed" => &scheme.primary_fixed,
-                "onPrimaryFixed" => &scheme.on_primary_fixed,
-                "primaryFixedDim" => &scheme.primary_fixed_dim,
-                "onPrimaryFixedVariant" => &scheme.on_primary_fixed_variant,
-                "secondaryFixed" => &scheme.secondary_fixed,
-                "onSecondaryFixed" => &scheme.on_secondary_fixed,
-                "secondaryFixedDim" => &scheme.secondary_fixed_dim,
-                "onSecondaryFixedVariant" => &scheme.on_secondary_fixed_variant,
-                "tertiaryFixed" => &scheme.tertiary_fixed,
-                "onTertiaryFixed" => &scheme.on_tertiary_fixed,
-                "tertiaryFixedDim" => &scheme.tertiary_fixed_dim,
-                "onTertiaryFixedVariant" => &scheme.on_tertiary_fixed_variant,
-                "surfaceDim" => &scheme.surface_dim,
-                "surfaceBright" => &scheme.surface_bright,
-                "surfaceContainerLowest" => &scheme.surface_container_lowest,
-                "surfaceContainerLow" => &scheme.surface_container_low,
-                "surfaceContainer" => &scheme.surface_container,
-                "surfaceContainerHigh" => &scheme.surface_container_high,
-                "surfaceContainerHighest" => &scheme.surface_container_highest,
-                _ => return Color32::GRAY, // fallback
-            };
-
-            Self::hex_to_color32(hex).unwrap_or(Color32::GRAY)
-        } else {
-            // Use same fallback as get_color_by_name
-            self.get_color_by_name(name)
+        match ColorRole::from_name(name) {
+            Some(role) => self.color_for_mode(role, dark_mode),
+            None => {
+                #[cfg(debug_assertions)]
+                eprintln!("egui-material3: unknown colour role {name:?}");
+                Color32::GRAY
+            }
         }
     }
 
+    /// The colour of `role` for the current light/dark state.
+    pub fn color(&self, role: ColorRole) -> Color32 {
+        self.color_for_mode(role, self.dark_mode)
+    }
+
+    /// The colour of `role` for a light/dark state (respects Auto mode).
+    /// Overrides in `selected_colors` win; roles the theme file does not
+    /// define fall back to Compose's baseline scheme.
+    pub fn color_for_mode(&self, role: ColorRole, dark_mode: bool) -> Color32 {
+        if let Some(color) = self.selected_colors.get(role.name()) {
+            return *color;
+        }
+        self.get_scheme_for_mode(dark_mode)
+            .and_then(|scheme| Self::hex_to_color32(scheme.hex(role)))
+            .unwrap_or_else(|| ColorScheme::baseline(dark_mode).get(role))
+    }
+
+    /// Every role resolved for a light/dark state.
+    pub fn color_scheme_for_mode(&self, dark_mode: bool) -> ColorScheme {
+        let mut scheme = ColorScheme::baseline(dark_mode);
+        for role in ColorRole::ALL {
+            scheme.set(role, self.color_for_mode(role, dark_mode));
+        }
+        scheme
+    }
+
+    /// The `primary` color of the current scheme.
     pub fn get_primary_color(&self) -> Color32 {
         self.get_color_by_name("primary")
     }
 
+    /// The `secondary` color of the current scheme.
     pub fn get_secondary_color(&self) -> Color32 {
         self.get_color_by_name("secondary")
     }
 
+    /// The `tertiary` color of the current scheme.
     pub fn get_tertiary_color(&self) -> Color32 {
         self.get_color_by_name("tertiary")
     }
 
+    /// The `surface` color of the current scheme; the argument is ignored.
     pub fn get_surface_color(&self, _dark_mode: bool) -> Color32 {
         self.get_color_by_name("surface")
     }
 
+    /// The `onPrimary` color of the current scheme.
     pub fn get_on_primary_color(&self) -> Color32 {
         self.get_color_by_name("onPrimary")
     }
 }
 
-// Global theme context accessible by all components
+// The process-wide default theme: what a context uses until a theme is set
+// on it (see `MaterialTheme::of`). The `Arc` is only for the deprecated
+// `get_global_theme`, which hands out the mutex itself.
 static GLOBAL_THEME: std::sync::LazyLock<Arc<Mutex<MaterialThemeContext>>> =
     std::sync::LazyLock::new(|| Arc::new(Mutex::new(MaterialThemeContext::default())));
 
+/// Locks the process-wide default, recovering from a poisoned lock (a
+/// panic elsewhere must not take the theme down with it).
+fn lock_process_default() -> std::sync::MutexGuard<'static, MaterialThemeContext> {
+    GLOBAL_THEME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// A copy of the process-wide default theme settings.
+pub(crate) fn process_default() -> MaterialThemeContext {
+    lock_process_default().clone()
+}
+
+/// Replaces the process-wide default theme settings.
+pub(crate) fn set_process_default(theme: MaterialThemeContext) {
+    *lock_process_default() = theme;
+}
+
+/// The process-wide default theme context.
+///
+/// Deprecated: the mutex is shared by every context in the process, so two
+/// viewports or two parallel tests that change it race. Read a context's
+/// theme with [`MaterialTheme::of`](crate::MaterialTheme::of) and its
+/// settings with [`theme_context_of`]; set one with [`apply_theme_context`].
+/// Changes made through the mutex still reach every context that has no
+/// theme of its own.
+#[deprecated(
+    note = "process-wide state; use MaterialTheme::of(ctx), theme_context_of(ctx) or apply_theme_context(ctx, ..)"
+)]
 pub fn get_global_theme() -> Arc<Mutex<MaterialThemeContext>> {
     GLOBAL_THEME.clone()
 }
 
-/// Update the global theme context with a new theme configuration
+/// Replaces the process-wide default theme settings.
 ///
-/// This function replaces the current global theme context with a new one.
-/// It's used internally by the theme system and can be used by applications
-/// to programmatically change theme settings at runtime.
-///
-/// # Arguments
-/// * `theme` - The new MaterialThemeContext to set as the global theme
-///
-/// # Usage
-/// This function is typically called by:
-/// - `load_themes()` - To apply a loaded theme as the global theme
-/// - Application code - To change theme mode, contrast level, or selected colors at runtime
-///
-/// # Thread Safety
-/// This function is thread-safe and uses a mutex to ensure exclusive access
-/// to the global theme state.
+/// Deprecated: every context without its own theme follows the default, so
+/// this changes them all at once. Set a context's theme with
+/// [`apply_theme_context`] instead.
 ///
 /// # Example
 /// ```rust
-/// let mut theme_context = MaterialThemeContext::default();
-/// theme_context.theme_mode = ThemeMode::Dark;
-/// theme_context.contrast_level = ContrastLevel::High;
-/// update_global_theme(theme_context);
+/// # use egui_material3::theme::{apply_theme_context, ContrastLevel, MaterialThemeContext, ThemeMode};
+/// # egui::__run_test_ctx(|ctx| {
+/// let settings = MaterialThemeContext {
+///     theme_mode: ThemeMode::Dark,
+///     contrast_level: ContrastLevel::High,
+///     ..Default::default()
+/// };
+/// apply_theme_context(ctx, &settings, None::<fn() -> ThemeMode>);
+/// # });
 /// ```
+#[deprecated(note = "process-wide state; use apply_theme_context(ctx, &settings, ..)")]
 pub fn update_global_theme(theme: MaterialThemeContext) {
-    if let Ok(mut global_theme) = GLOBAL_THEME.lock() {
-        *global_theme = theme;
-    }
+    set_process_default(theme);
 }
 
-/// Helper function to prepare Material Design fonts for the application
-/// Default font is "Google Sans Code" if not specified
+/// Helper function to prepare Material Design fonts for the application.
+/// The default, and `"Roboto"`, is the bundled Roboto; other fonts are read
+/// from `resources/` or, with the `ondemand` feature, downloaded in the
+/// background (see [`MaterialThemeContext::setup_fonts`]).
 /// Note: Fonts are only prepared, call load_fonts() to actually load them
 pub fn setup_google_fonts(font_name: Option<&str>) {
     MaterialThemeContext::setup_fonts(font_name);
@@ -1344,6 +1492,7 @@ pub fn setup_local_fonts_from_bytes(font_name: &str, font_data: &[u8]) {
 ///
 /// # Example
 /// ```rust
+/// # use egui_material3::theme::setup_local_theme;
 /// // Use build-time included themes (recommended for production)
 /// setup_local_theme(None);
 ///
@@ -1371,6 +1520,7 @@ pub fn setup_local_theme(theme_path: Option<&str>) {
 ///
 /// # Example
 /// ```rust
+/// # use egui_material3::theme::{load_themes, setup_local_theme};
 /// // Setup and load themes during app initialization
 /// setup_local_theme(Some("resources/my-theme.json"));
 /// load_themes();  // Apply the prepared theme globally
@@ -1379,14 +1529,16 @@ pub fn setup_local_theme(theme_path: Option<&str>) {
 /// # Behavior
 /// - If multiple themes were prepared, only the first one becomes active
 /// - If no themes were prepared, the default built-in theme is used
-/// - The active theme becomes available via `get_global_color()` and other theme functions
+/// - The active theme becomes the process-wide default: every context without a
+///   theme of its own draws with it (see [`MaterialTheme::of`](crate::MaterialTheme::of))
 pub fn load_themes() {
     MaterialThemeContext::load_themes();
 }
 
 /// Load a Material Design theme directly from a JSON string
 ///
-/// This function parses a Material Design theme JSON string and applies it to the global theme context.
+/// This function parses a Material Design theme JSON string and makes it the process-wide default (the theme of
+/// every context that has none of its own).
 /// This is useful for loading embedded theme data or dynamically generated themes.
 ///
 /// # Parameters
@@ -1397,10 +1549,10 @@ pub fn load_themes() {
 /// - `Err(String)` with an error message if parsing or loading failed
 ///
 /// # Example
-/// ```rust,no_run
+/// ```rust
 /// use egui_material3::theme::load_theme_from_json_str;
 ///
-/// const MY_THEME: &str = include_str!("../resources/my-theme.json");
+/// const MY_THEME: &str = include_str!("../resources/material-theme1.json");
 ///
 /// // Load the theme
 /// if let Err(e) = load_theme_from_json_str(MY_THEME) {
@@ -1411,17 +1563,15 @@ pub fn load_theme_from_json_str(json_data: &str) -> Result<(), String> {
     let theme_file = serde_json::from_str::<MaterialThemeFile>(json_data)
         .map_err(|e| format!("Failed to parse theme JSON: {}", e))?;
 
-    if let Ok(mut global_theme) = get_global_theme().lock() {
-        global_theme.material_theme = Some(theme_file);
-        global_theme.selected_colors.clear();
-        Ok(())
-    } else {
-        Err("Failed to acquire theme lock".to_string())
-    }
+    let mut default = lock_process_default();
+    default.material_theme = Some(theme_file);
+    default.selected_colors.clear();
+    Ok(())
 }
 
 /// Trait to provide a unified interface for accessing egui Context
 pub trait ContextRef {
+    /// The `egui::Context` this value refers to.
     fn context_ref(&self) -> &egui::Context;
 }
 
@@ -1474,16 +1624,22 @@ pub fn load_fonts<C: ContextRef>(ctx: C) {
 ///
 /// # Example
 /// ```rust
+/// # use egui_material3::theme::{load_themes, setup_local_theme, update_window_background};
 /// // During app initialization in eframe::run_native
+/// # fn init(cc: &eframe::CreationContext<'_>) {
 /// setup_local_theme(Some("my-theme.json"));
 /// load_themes();
 /// update_window_background(&cc.egui_ctx);  // Apply initial background
+/// # }
 ///
 /// // When theme settings change at runtime
+/// # struct MyApp;
+/// # impl MyApp {
 /// fn change_theme_mode(&mut self, ctx: &egui::Context) {
 ///     // Update theme mode in global context...
 ///     update_window_background(ctx);  // Apply new background
 /// }
+/// # }
 /// ```
 ///
 /// # Effects
@@ -1493,92 +1649,85 @@ pub fn load_fonts<C: ContextRef>(ctx: C) {
 /// - `extreme_bg_color` - Background color for extreme contrast areas
 pub fn update_window_background<C: ContextRef>(ctx: C) {
     let ctx = ctx.context_ref();
-    if let Ok(theme) = GLOBAL_THEME.lock() {
-        // Resolve Auto mode to actual mode based on context
-        let mut resolved_theme = theme.clone();
-        if resolved_theme.theme_mode == ThemeMode::Auto {
-            if ctx.style().visuals.dark_mode {
-                resolved_theme.theme_mode = ThemeMode::Dark;
-            } else {
-                resolved_theme.theme_mode = ThemeMode::Light;
-            }
+    // Resolve Auto mode to actual mode based on context
+    let mut resolved_theme = theme_context_of(ctx);
+    if resolved_theme.theme_mode == ThemeMode::Auto {
+        if ctx.global_style().visuals.dark_mode {
+            resolved_theme.theme_mode = ThemeMode::Dark;
+        } else {
+            resolved_theme.theme_mode = ThemeMode::Light;
         }
-        resolved_theme.dark_mode = resolved_theme.theme_mode == ThemeMode::Dark;
-
-        // Get the appropriate background color from the material theme
-        let background_color = match (resolved_theme.theme_mode, resolved_theme.contrast_level) {
-            (ThemeMode::Dark, ContrastLevel::High) => {
-                resolved_theme.get_color_by_name("surfaceContainerHighest")
-            }
-            (ThemeMode::Dark, ContrastLevel::Medium) => {
-                resolved_theme.get_color_by_name("surfaceContainerHigh")
-            }
-            (ThemeMode::Dark, _) => resolved_theme.get_color_by_name("surface"),
-            (ThemeMode::Light, ContrastLevel::High) => {
-                resolved_theme.get_color_by_name("surfaceContainerLowest")
-            }
-            (ThemeMode::Light, ContrastLevel::Medium) => {
-                resolved_theme.get_color_by_name("surfaceContainerLow")
-            }
-            (ThemeMode::Light, _) => resolved_theme.get_color_by_name("surface"),
-            (ThemeMode::Auto, _) => resolved_theme.get_color_by_name("surface"), // Should be unreachable
-        };
-
-        // Apply the background color to the context
-        let mut visuals = ctx.style().visuals.clone();
-        visuals.window_fill = background_color;
-        visuals.panel_fill = background_color;
-        visuals.extreme_bg_color = background_color;
-
-        let mut style = (*ctx.style()).clone();
-        style.visuals = visuals;
-        ctx.set_style(style);
     }
+    resolved_theme.dark_mode = resolved_theme.theme_mode == ThemeMode::Dark;
+
+    // Get the appropriate background color from the material theme
+    let background_color = match (resolved_theme.theme_mode, resolved_theme.contrast_level) {
+        (ThemeMode::Dark, ContrastLevel::High) => {
+            resolved_theme.get_color_by_name("surfaceContainerHighest")
+        }
+        (ThemeMode::Dark, ContrastLevel::Medium) => {
+            resolved_theme.get_color_by_name("surfaceContainerHigh")
+        }
+        (ThemeMode::Dark, _) => resolved_theme.get_color_by_name("surface"),
+        (ThemeMode::Light, ContrastLevel::High) => {
+            resolved_theme.get_color_by_name("surfaceContainerLowest")
+        }
+        (ThemeMode::Light, ContrastLevel::Medium) => {
+            resolved_theme.get_color_by_name("surfaceContainerLow")
+        }
+        (ThemeMode::Light, _) => resolved_theme.get_color_by_name("surface"),
+        (ThemeMode::Auto, _) => resolved_theme.get_color_by_name("surface"), // Should be unreachable
+    };
+
+    // Apply the background color to the context
+    let mut visuals = ctx.global_style().visuals.clone();
+    visuals.window_fill = background_color;
+    visuals.panel_fill = background_color;
+    visuals.extreme_bg_color = background_color;
+
+    let mut style = (*ctx.global_style()).clone();
+    style.visuals = visuals;
+    ctx.set_global_style(style);
 }
 
-/// Helper function to get a color by name from the global theme
-/// Automatically selects the correct scheme (light/dark) based on dark_mode
+/// The colour named `name` in the process-wide default theme, for its
+/// current light/dark state.
 ///
-/// Uses MaterialThemeContext.get_color_by_name_for_mode() to load the appropriate
-/// scheme colors directly, following Material Design 3 spec without token swapping.
+/// Deprecated: it ignores the theme set on a context, so a widget drawn in
+/// a context with its own theme gets another context's colours. Use
+/// `MaterialTheme::of(ctx).color(ColorRole::..)`. The shim still reads the
+/// default that every context without its own theme follows.
+#[deprecated(
+    note = "reads the process-wide theme; use MaterialTheme::of(ctx).color(ColorRole::..)"
+)]
 pub fn get_global_color(name: &str) -> Color32 {
-    if let Ok(theme) = GLOBAL_THEME.lock() {
-        theme.get_color_by_name_for_mode(name, theme.dark_mode)
-    } else {
-        // Fallback colors when theme is not accessible
-        match name {
-            "primary" => Color32::from_rgb(103, 80, 164),
-            "onPrimary" => Color32::WHITE,
-            "surface" => Color32::from_rgb(254, 247, 255),
-            "onSurface" => Color32::from_rgb(28, 27, 31),
-            "surfaceContainer" => Color32::from_rgb(247, 243, 249),
-            "surfaceContainerHigh" => Color32::from_rgb(237, 231, 246),
-            "surfaceContainerHighest" => Color32::from_rgb(230, 224, 233),
-            "surfaceContainerLow" => Color32::from_rgb(247, 243, 249),
-            "surfaceContainerLowest" => Color32::from_rgb(255, 255, 255),
-            "outline" => Color32::from_rgb(121, 116, 126),
-            "outlineVariant" => Color32::from_rgb(196, 199, 197),
-            "surfaceVariant" => Color32::from_rgb(232, 222, 248),
-            "secondary" => Color32::from_rgb(125, 82, 96),
-            "tertiary" => Color32::from_rgb(125, 82, 96),
-            "error" => Color32::from_rgb(186, 26, 26),
-            "background" => Color32::from_rgb(255, 251, 254),
-            "onBackground" => Color32::from_rgb(28, 27, 31),
-            _ => Color32::GRAY,
-        }
-    }
+    let theme = lock_process_default();
+    theme.get_color_by_name_for_mode(name, theme.dark_mode)
+}
+
+/// The colour of a typed role in the process-wide default theme, for its
+/// current light/dark state.
+///
+/// Deprecated for the same reason as [`get_global_color`]: use
+/// `MaterialTheme::of(ctx).color(role)`.
+#[deprecated(note = "reads the process-wide theme; use MaterialTheme::of(ctx).color(role)")]
+pub fn get_global_color_role(role: ColorRole) -> Color32 {
+    lock_process_default().color(role)
 }
 
 /// Detect OS theme preference using the dark-light crate (desktop platforms only)
 ///
-/// On Android, this function will return `ThemeMode::Light` as a fallback.
-/// Android apps should provide their own theme detection using JNI.
+/// The detection needs the `system-theme` cargo feature. Without it, and on
+/// Android, this function returns `ThemeMode::Light`: an app that wants to
+/// follow the OS without the feature reads the preference itself (egui's
+/// `ctx.system_theme()`, or JNI on Android) and sets the mode it chose.
 ///
 /// # Returns
 /// - `ThemeMode::Dark` if OS dark mode is detected
-/// - `ThemeMode::Light` if OS light mode is detected or on unsupported platforms
+/// - `ThemeMode::Light` if OS light mode is detected, on unsupported
+///   platforms, or without the `system-theme` feature
 pub fn detect_os_theme() -> ThemeMode {
-    #[cfg(not(target_os = "android"))]
+    #[cfg(all(feature = "system-theme", not(target_os = "android")))]
     {
         match dark_light::detect() {
             Ok(dark_light::Mode::Dark) => ThemeMode::Dark,
@@ -1588,9 +1737,10 @@ pub fn detect_os_theme() -> ThemeMode {
         }
     }
 
-    #[cfg(target_os = "android")]
+    #[cfg(any(not(feature = "system-theme"), target_os = "android"))]
     {
-        // Default to Light on Android - apps should provide their own detector
+        // Default to Light on Android and without the `system-theme`
+        // feature - apps should provide their own detector
         ThemeMode::Light
     }
 }
@@ -1640,8 +1790,9 @@ pub fn detect_os_theme() -> ThemeMode {
 /// ```rust,no_run
 /// use egui_material3::theme::{apply_theme, ThemeMode};
 ///
+/// # let egui_ctx = egui::Context::default();
 /// // Use default OS theme detection
-/// apply_theme(&egui_ctx, None);
+/// apply_theme(&egui_ctx, None::<fn() -> ThemeMode>);
 ///
 /// // Provide custom theme detection (e.g., for Android)
 /// apply_theme(&egui_ctx, Some(|| {
@@ -1655,18 +1806,87 @@ where
     F: FnOnce() -> ThemeMode,
 {
     let ctx = ctx.context_ref();
+    let theme = resolve_mode(process_default(), os_theme_detector);
+    // Keep the default's resolved dark state in sync, so contexts that follow
+    // the default (and the deprecated `get_global_color`) pick the same
+    // light/dark scheme as the visuals, including in Auto mode.
+    lock_process_default().dark_mode = theme.dark_mode;
+    install_visuals(ctx, &theme);
+}
 
-    let mut theme = if let Ok(theme) = GLOBAL_THEME.lock() {
-        theme.clone()
-    } else {
-        return;
+/// Applies `settings` to `ctx` alone: egui's visuals, the Material type
+/// scale, and the [`MaterialTheme`](crate::MaterialTheme) every widget in
+/// `ctx` draws with. Other contexts, and the process-wide default, are not
+/// touched, so two viewports (or two parallel tests) can use different
+/// themes. `os_theme_detector` resolves [`ThemeMode::Auto`] as in
+/// [`apply_theme`].
+///
+/// Read the settings back with [`theme_context_of`]; undo with
+/// [`MaterialTheme::clear`](crate::MaterialTheme::clear).
+///
+/// # Example
+/// ```rust
+/// use egui_material3::theme::{apply_theme_context, MaterialThemeContext, ThemeMode};
+/// use egui_material3::{ColorRole, MaterialTheme};
+///
+/// let ctx = egui::Context::default();
+/// let settings = MaterialThemeContext {
+///     theme_mode: ThemeMode::Dark,
+///     ..Default::default()
+/// };
+/// apply_theme_context(&ctx, &settings, None::<fn() -> ThemeMode>);
+/// assert!(MaterialTheme::of(&ctx).is_dark, "the context is dark");
+/// let _surface = MaterialTheme::of(&ctx).color(ColorRole::Surface);
+/// ```
+pub fn apply_theme_context<F>(
+    ctx: &egui::Context,
+    settings: &MaterialThemeContext,
+    os_theme_detector: Option<F>,
+) where
+    F: FnOnce() -> ThemeMode,
+{
+    let resolved = resolve_mode(settings.clone(), os_theme_detector);
+    install_visuals(ctx, &resolved);
+    crate::MaterialTheme::set(ctx, crate::MaterialTheme::from_context(&resolved));
+    // Keep the requested mode (Auto stays Auto) with its resolved dark state.
+    let stored = MaterialThemeContext {
+        dark_mode: resolved.dark_mode,
+        ..settings.clone()
     };
+    ctx.data_mut(|d| d.insert_temp(settings_id(), Arc::new(stored)));
+}
 
-    let mut visuals = match theme.theme_mode {
-        ThemeMode::Light => egui::Visuals::light(),
-        ThemeMode::Dark => egui::Visuals::dark(),
+fn settings_id() -> egui::Id {
+    egui::Id::unique("egui_material3::MaterialThemeContext")
+}
+
+/// The theme settings of `ctx`: the ones last given to
+/// [`apply_theme_context`] for it, or else a copy of the process-wide
+/// default. The per-context replacement for [`get_theme_mode`],
+/// [`get_contrast_level`] and reading [`get_global_theme`].
+pub fn theme_context_of(ctx: &egui::Context) -> MaterialThemeContext {
+    ctx.data(|d| d.get_temp::<Arc<MaterialThemeContext>>(settings_id()))
+        .map_or_else(process_default, |settings| (*settings).clone())
+}
+
+/// Forgets the settings [`apply_theme_context`] stored for `ctx`.
+pub(crate) fn clear_context_settings(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<Arc<MaterialThemeContext>>(settings_id()));
+}
+
+/// `theme` with Auto resolved through `os_theme_detector` (or
+/// [`detect_os_theme`]) and `dark_mode` set to match.
+fn resolve_mode<F>(
+    mut theme: MaterialThemeContext,
+    os_theme_detector: Option<F>,
+) -> MaterialThemeContext
+where
+    F: FnOnce() -> ThemeMode,
+{
+    let dark = match theme.theme_mode {
+        ThemeMode::Light => false,
+        ThemeMode::Dark => true,
         ThemeMode::Auto => {
-            // Detect OS theme preference
             let detected_mode = if let Some(detector) = os_theme_detector {
                 detector()
             } else {
@@ -1674,18 +1894,23 @@ where
             };
             theme.theme_mode = detected_mode; // Resolve Auto to detected OS theme
             match detected_mode {
-                ThemeMode::Dark => egui::Visuals::dark(),
-                _ => egui::Visuals::light(),
+                ThemeMode::Dark => true,
+                ThemeMode::Light | ThemeMode::Auto => false,
             }
         }
     };
+    theme.dark_mode = dark;
+    theme
+}
 
-    // Keep resolved dark state in sync so every color lookup (visuals and widgets) uses
-    // the same light/dark scheme, including Auto mode.
-    theme.dark_mode = visuals.dark_mode;
-    if let Ok(mut global) = GLOBAL_THEME.lock() {
-        global.dark_mode = visuals.dark_mode;
-    }
+/// Sets egui's visuals and the Material type scale on `ctx` from a theme
+/// whose mode [`resolve_mode`] has resolved.
+fn install_visuals(ctx: &egui::Context, theme: &MaterialThemeContext) {
+    let mut visuals = if theme.dark_mode {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
+    };
 
     // Extract Material Design 3 color roles
     let primary = theme.get_primary_color();
@@ -1693,22 +1918,15 @@ where
     let primary_container = theme.get_color_by_name("primaryContainer");
     let on_primary_container = theme.get_color_by_name("onPrimaryContainer");
 
-    let secondary = theme.get_color_by_name("secondary");
-    let on_secondary = theme.get_color_by_name("onSecondary");
-    let secondary_container = theme.get_color_by_name("secondaryContainer");
-
     let tertiary = theme.get_color_by_name("tertiary");
 
     let error = theme.get_color_by_name("error");
-    let on_error = theme.get_color_by_name("onError");
-    let error_container = theme.get_color_by_name("errorContainer");
 
     let surface = theme.get_surface_color(visuals.dark_mode);
     let on_surface = theme.get_color_by_name("onSurface");
     let surface_variant = theme.get_color_by_name("surfaceVariant");
     let on_surface_variant = theme.get_color_by_name("onSurfaceVariant");
 
-    let surface_container = theme.get_color_by_name("surfaceContainer");
     let surface_container_high = theme.get_color_by_name("surfaceContainerHigh");
     let surface_container_highest = theme.get_color_by_name("surfaceContainerHighest");
     let surface_container_low = theme.get_color_by_name("surfaceContainerLow");
@@ -1718,7 +1936,6 @@ where
     let outline_variant = theme.get_color_by_name("outlineVariant");
 
     let inverse_surface = theme.get_color_by_name("inverseSurface");
-    let inverse_on_surface = theme.get_color_by_name("inverseOnSurface");
     let inverse_primary = theme.get_color_by_name("inversePrimary");
 
     let shadow = theme.get_color_by_name("shadow");
@@ -1740,7 +1957,7 @@ where
     visuals.widgets.noninteractive.bg_fill = surface;
     visuals.widgets.noninteractive.weak_bg_fill = surface_variant;
     visuals.widgets.noninteractive.bg_stroke.color = outline_variant;
-    visuals.widgets.noninteractive.fg_stroke.color = on_surface; // plain labels and headings
+    visuals.widgets.noninteractive.fg_stroke.color = on_surface_variant;
 
     // Inactive widgets (default state)
     visuals.widgets.inactive.weak_bg_fill = surface_container_highest;
@@ -1776,10 +1993,7 @@ where
     visuals.code_bg_color = surface_container_highest;
 
     // === Text colors ===
-    // Plain egui text picks up onSurface through the widget visuals above.
-    // `override_text_color` is left unset: it would force every label, including
-    // text on filled buttons and FABs, to onSurface and break contrast.
-    visuals.override_text_color = None;
+    visuals.override_text_color = Some(on_surface);
     visuals.text_cursor.stroke.color = primary;
 
     // === Error and warning colors ===
@@ -1795,82 +2009,45 @@ where
     visuals.popup_shadow.color = shadow;
 
     ctx.set_visuals(visuals);
+    crate::tokens::typography::apply_text_styles(ctx);
 }
 
 // ============================================================================
 // Theme Management Utilities
 // ============================================================================
 
-/// Get the current theme mode from the global theme
+/// The theme mode of the process-wide default.
 ///
-/// # Returns
-/// The current theme mode (Light, Dark, or Auto)
-///
-/// # Example
-/// ```rust,no_run
-/// use egui_material3::theme::get_theme_mode;
-///
-/// let mode = get_theme_mode();
-/// println!("Current theme mode: {}", mode);
-/// ```
+/// Deprecated: use `theme_context_of(ctx).theme_mode`, which honours the
+/// settings applied to that context.
+#[deprecated(note = "reads the process-wide theme; use theme_context_of(ctx).theme_mode")]
 pub fn get_theme_mode() -> ThemeMode {
-    if let Ok(theme) = get_global_theme().lock() {
-        theme.theme_mode
-    } else {
-        ThemeMode::Auto
-    }
+    lock_process_default().theme_mode
 }
 
-/// Set the theme mode in the global theme
+/// Sets the theme mode of the process-wide default. Contexts without a
+/// theme of their own follow it; call [`apply_theme`] to update their
+/// visuals too.
 ///
-/// # Parameters
-/// - `mode`: The theme mode to set (Light, Dark, or Auto)
-///
-/// # Example
-/// ```rust,no_run
-/// use egui_material3::theme::{set_theme_mode, ThemeMode};
-///
-/// set_theme_mode(ThemeMode::Dark);
-/// ```
+/// Deprecated: use [`apply_theme_context`] with the mode in its settings.
+#[deprecated(note = "changes the process-wide theme; use apply_theme_context(ctx, &settings, ..)")]
 pub fn set_theme_mode(mode: ThemeMode) {
-    if let Ok(mut theme) = get_global_theme().lock() {
-        theme.theme_mode = mode;
-    }
+    lock_process_default().theme_mode = mode;
 }
 
-/// Get the current contrast level from the global theme
+/// The contrast level of the process-wide default.
 ///
-/// # Returns
-/// The current contrast level (Normal, Medium, or High)
-///
-/// # Example
-/// ```rust,no_run
-/// use egui_material3::theme::get_contrast_level;
-///
-/// let level = get_contrast_level();
-/// println!("Current contrast level: {}", level);
-/// ```
+/// Deprecated: use `theme_context_of(ctx).contrast_level`.
+#[deprecated(note = "reads the process-wide theme; use theme_context_of(ctx).contrast_level")]
 pub fn get_contrast_level() -> ContrastLevel {
-    if let Ok(theme) = get_global_theme().lock() {
-        theme.contrast_level
-    } else {
-        ContrastLevel::Normal
-    }
+    lock_process_default().contrast_level
 }
 
-/// Set the contrast level in the global theme
+/// Sets the contrast level of the process-wide default. Contexts without a
+/// theme of their own follow it.
 ///
-/// # Parameters
-/// - `level`: The contrast level to set (Normal, Medium, or High)
-///
-/// # Example
-/// ```rust,no_run
-/// use egui_material3::theme::{set_contrast_level, ContrastLevel};
-///
-/// set_contrast_level(ContrastLevel::High);
-/// ```
+/// Deprecated: use [`apply_theme_context`] with the level in its settings.
+#[deprecated(note = "changes the process-wide theme; use apply_theme_context(ctx, &settings, ..)")]
 pub fn set_contrast_level(level: ContrastLevel) {
-    if let Ok(mut theme) = get_global_theme().lock() {
-        theme.contrast_level = level;
-    }
+    lock_process_default().contrast_level = level;
 }

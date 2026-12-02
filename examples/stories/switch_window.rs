@@ -1,3 +1,12 @@
+// ============================================================================
+// Module:       stories::switch_window (example)
+// Description:  Story window demonstrating the switch component.
+//
+// Dependencies: eframe, egui
+// ============================================================================
+
+//! Story window demonstrating the switch component.
+
 #![doc(hidden)]
 
 use crate::{
@@ -9,7 +18,9 @@ use crate::{
 use eframe::egui::{self, Window};
 
 #[doc(hidden)]
-pub struct SwitchWindow {
+pub(crate) struct SwitchWindow {
+    dense_labeled: bool,
+    dense_unlabeled: bool,
     pub open: bool,
     disabled: bool,
     selected: bool,
@@ -42,6 +53,8 @@ pub struct SwitchWindow {
 impl Default for SwitchWindow {
     fn default() -> Self {
         Self {
+            dense_labeled: true,
+            dense_unlabeled: false,
             open: false,
             disabled: false,
             selected: false,
@@ -71,7 +84,7 @@ impl Default for SwitchWindow {
 }
 
 impl SwitchWindow {
-    pub fn show(&mut self, ctx: &egui::Context) {
+    pub(crate) fn show(&mut self, ctx: &egui::Context) {
         let mut open = self.open;
         Window::new("Switch Stories")
             .open(&mut open)
@@ -91,6 +104,8 @@ impl SwitchWindow {
                     self.render_labeled_switches(ui);
                     ui.add_space(20.0);
                     self.render_settings_examples(ui);
+                    ui.add_space(20.0);
+                    self.render_dense_switches(ui);
                 });
             });
         self.open = open;
@@ -438,5 +453,25 @@ impl SwitchWindow {
             ui.add_space(8.0);
             ui.colored_label(egui::Color32::GRAY, "ℹ You won't receive notifications");
         }
+    }
+
+    fn render_dense_switches(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Dense Switch");
+        ui.label("MaterialSwitch::dense: a smaller switch for desktop settings rows. accessible_label names a switch that draws no label of its own.");
+        ui.horizontal(|ui| {
+            ui.add(
+                crate::MaterialSwitch::new(&mut self.dense_labeled)
+                    .dense(true)
+                    .text("Dense, with a label"),
+            );
+        });
+        ui.horizontal(|ui| {
+            ui.add(
+                crate::MaterialSwitch::new(&mut self.dense_unlabeled)
+                    .dense(true)
+                    .accessible_label("Snap to grid"),
+            );
+            ui.label("Snap to grid (the label is the accessible name only)");
+        });
     }
 }

@@ -1,3 +1,12 @@
+// ============================================================================
+// Module:       package (standalone example crate)
+// Description:  Standalone example crate depending on egui-material3 by path.
+//
+// Dependencies: eframe, egui_material3, egui
+// ============================================================================
+
+//! Standalone example crate depending on egui-material3 by path.
+
 // Minimal egui-material3 example
 use eframe::egui;
 use egui_material3::{
@@ -39,8 +48,9 @@ struct MyApp {
 }
 
 impl eframe::App for MyApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = &ui.ctx().clone();
+        egui::CentralPanel::default().show(ui, |ui| {
             ui.heading("Material Design 3 Components 테스트");
             ui.add_space(20.0);
             egui::ScrollArea::vertical().show(ui, |ui| {

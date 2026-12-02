@@ -1,6 +1,16 @@
+// ============================================================================
+// Module:       stories (example crate root)
+// Description:  Component gallery: one window per widget, opened from a menu.
+//
+// Dependencies: eframe, egui, egui_material3, egui_file_dialog, smol, serde_json;
+//               self::*_window (one module per story)
+// ============================================================================
+
+//! Component gallery: one window per widget, opened from a menu.
+
 #![doc(hidden)]
 
-use eframe::egui::{self, Color32};
+use eframe::egui::{self};
 use egui_file_dialog::FileDialog;
 use egui_material3::theme::{
     load_fonts, load_themes, setup_google_fonts, setup_local_fonts_from_bytes, setup_local_theme,
@@ -30,9 +40,13 @@ mod input_window;
 mod layoutgrid_window;
 mod list_window;
 mod menu_window;
+mod navigation_window;
 mod notification_window;
+mod pickers_window;
 mod progress_window;
 mod radio_window;
+mod search_window;
+mod segmented_button_window;
 mod select_window;
 mod slider_window;
 mod snackbar_window;
@@ -46,9 +60,6 @@ mod toolbar_window;
 mod tooltip_window;
 mod topappbar_window;
 mod treeview_window;
-
-#[cfg(test)]
-mod theme_test;
 
 use actionsheet_window::ActionSheetWindow;
 use badge_window::BadgeWindow;
@@ -70,9 +81,13 @@ use input_window::InputWindow;
 use layoutgrid_window::LayoutGridWindow;
 use list_window::ListWindow;
 use menu_window::MenuWindow;
+use navigation_window::NavigationWindow;
 use notification_window::NotificationWindow;
+use pickers_window::PickersWindow;
 use progress_window::ProgressWindow;
 use radio_window::RadioWindow;
+use search_window::SearchWindow;
+use segmented_button_window::SegmentedButtonWindow;
 use select_window::SelectWindow;
 use slider_window::SliderWindow;
 use snackbar_window::SnackbarWindow;
@@ -105,10 +120,8 @@ fn main() -> Result<(), eframe::Error> {
                 "MaterialSymbolsOutlined",
                 include_bytes!("../../resources/MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf"),
             );
-            // Optional text fonts: loaded from resources/<name>.ttf when present
-            // (or downloaded with the `ondemand` feature), skipped otherwise.
-            // Prepare Google Sans Code font for Material Design (default)
-            setup_google_fonts(Some("Google Sans Code"));
+            // Roboto, the Material 3 typeface (bundled with the crate)
+            setup_google_fonts(None);
             setup_google_fonts(Some("Nanum Gothic"));
             // Prepare themes from build-time constants
             setup_local_theme(None);
@@ -117,6 +130,8 @@ fn main() -> Result<(), eframe::Error> {
             // Load all prepared fonts and themes
             load_fonts(&cc.egui_ctx);
             load_themes();
+            // Give this window its own theme, starting from the loaded default.
+            apply_story_theme(&cc.egui_ctx, &theme::theme_context_of(&cc.egui_ctx));
             Ok(Box::<MaterialApp>::default())
         }),
     )
@@ -142,6 +157,8 @@ struct MaterialApp {
     input_window: InputWindow,
     list_window: ListWindow,
     menu_window: MenuWindow,
+    navigation_window: NavigationWindow,
+    pickers_window: PickersWindow,
     notification_window: NotificationWindow,
     progress_window: ProgressWindow,
     radio_window: RadioWindow,
@@ -161,8 +178,10 @@ struct MaterialApp {
     symbol_window: SymbolWindow,
     timeline_window: TimelineWindow,
     toolbar_window: ToolbarWindow,
+    search_window: SearchWindow,
     tooltip_window: TooltipWindow,
     treeview_window: TreeViewWindow,
+    segmented_button_window: SegmentedButtonWindow,
     svgemoji_window: SvgEmojiWindow,
 }
 
@@ -186,6 +205,8 @@ impl Default for MaterialApp {
             input_window: InputWindow::default(),
             list_window: ListWindow::default(),
             menu_window: MenuWindow::default(),
+            navigation_window: NavigationWindow::default(),
+            pickers_window: PickersWindow::default(),
             notification_window: NotificationWindow::default(),
             progress_window: ProgressWindow::default(),
             radio_window: RadioWindow::default(),
@@ -205,29 +226,30 @@ impl Default for MaterialApp {
             symbol_window: SymbolWindow::default(),
             timeline_window: TimelineWindow::default(),
             toolbar_window: ToolbarWindow::default(),
+            search_window: SearchWindow::default(),
             tooltip_window: TooltipWindow::default(),
             treeview_window: TreeViewWindow::default(),
+            segmented_button_window: SegmentedButtonWindow::default(),
             svgemoji_window: SvgEmojiWindow::default(),
         }
     }
 }
 
 impl MaterialApp {
-    fn get_theme(&self) -> MaterialThemeContext {
-        if let Ok(theme) = get_global_theme().lock() {
-            theme.clone()
-        } else {
-            MaterialThemeContext::default()
-        }
+    /// The theme settings of `ctx` (this window's own, not the process-wide
+    /// default).
+    fn get_theme(&self, ctx: &egui::Context) -> MaterialThemeContext {
+        theme::theme_context_of(ctx)
     }
 
-    fn update_theme<F>(&self, update_fn: F)
+    /// Changes the theme settings of `ctx` and applies them to it alone.
+    fn update_theme<F>(&self, ctx: &egui::Context, update_fn: F)
     where
         F: FnOnce(&mut MaterialThemeContext),
     {
-        if let Ok(mut theme) = get_global_theme().lock() {
-            update_fn(&mut *theme);
-        }
+        let mut theme = theme::theme_context_of(ctx);
+        update_fn(&mut theme);
+        apply_story_theme(ctx, &theme);
     }
 
     fn load_theme_from_file(
@@ -269,32 +291,18 @@ impl MaterialApp {
     /// - **inverse***: High-contrast snippets (dark snackbars on light theme)
     /// - **\*Fixed**: Constants across light/dark mode switches
     ///
-    /// # Dark Mode Token Swapping
+    /// # Light and dark
     ///
-    /// `get_global_color()` automatically swaps tokens for dark mode:
-    /// - `surface` → `inverseSurface` (dark background)
-    /// - `onSurface` → `inverseOnSurface` (light text)
-    /// - Container tokens → surface variations for proper contrast
+    /// The colours come from this window's own theme
+    /// (`MaterialTheme::of(ctx)`), which already holds the light or dark
+    /// scheme the settings ask for: no token swapping happens here.
     fn apply_theme(&self, ctx: &egui::Context) {
-        let theme = self.get_theme();
-
-        let mut visuals = match theme.theme_mode {
-            ThemeMode::Light => egui::Visuals::light(),
-            ThemeMode::Dark => egui::Visuals::dark(),
-            ThemeMode::Auto => {
-                // Use system preference or default to light
-                if ctx.style().visuals.dark_mode {
-                    egui::Visuals::dark()
-                } else {
-                    egui::Visuals::light()
-                }
-            }
+        let m3 = MaterialTheme::of(ctx);
+        let mut visuals = if m3.is_dark {
+            egui::Visuals::dark()
+        } else {
+            egui::Visuals::light()
         };
-
-        // Sync dark_mode state to global theme so components can access it via get_global_color()
-        if let Ok(mut global_theme) = egui_material3::get_global_theme().lock() {
-            global_theme.set_dark_mode(visuals.dark_mode);
-        }
 
         // ============================================================================
         // FETCH MATERIAL DESIGN 3 COLOR TOKENS (grouped by semantic purpose)
@@ -302,28 +310,27 @@ impl MaterialApp {
 
         // === 1. ACCENT & UTILITY COLORS ===
         // Primary: Main brand color for FABs, key actions, active states
-        let primary = egui_material3::get_global_color("primary");
-        let _on_primary = egui_material3::get_global_color("onPrimary");
+        let primary = m3.color(ColorRole::Primary);
 
         // Secondary: Less prominent accents for chips, selection controls
-        let secondary_container = egui_material3::get_global_color("secondaryContainer");
+        let secondary_container = m3.color(ColorRole::SecondaryContainer);
 
         // Inverse: High-contrast snippets (e.g., dark snackbars on light background)
-        let inverse_primary = egui_material3::get_global_color("inversePrimary");
+        let inverse_primary = m3.color(ColorRole::InversePrimary);
 
         // === 2. SURFACES & STRUCTURAL HIERARCHY ===
         // Base surface: Baseline for standalone blocks (cards, dialogs, sheets)
-        let surface = egui_material3::get_global_color("surface");
-        let on_surface = egui_material3::get_global_color("onSurface");
-        let on_surface_variant = egui_material3::get_global_color("onSurfaceVariant");
+        let surface = m3.color(ColorRole::Surface);
+        let on_surface = m3.color(ColorRole::OnSurface);
+        let on_surface_variant = m3.color(ColorRole::OnSurfaceVariant);
 
         // 5-tier container system (Lowest→Highest emphasis)
         // Lowest: Closest to white (light) or black (dark)
         // Highest: Maximum relative emphasis/forward prominence
-        let surface_container_lowest = egui_material3::get_global_color("surfaceContainerLowest");
-        let surface_container = egui_material3::get_global_color("surfaceContainer");
-        let surface_container_high = egui_material3::get_global_color("surfaceContainerHigh");
-        let surface_container_highest = egui_material3::get_global_color("surfaceContainerHighest");
+        let surface_container_lowest = m3.color(ColorRole::SurfaceContainerLowest);
+        let surface_container = m3.color(ColorRole::SurfaceContainer);
+        let surface_container_high = m3.color(ColorRole::SurfaceContainerHigh);
+        let surface_container_highest = m3.color(ColorRole::SurfaceContainerHighest);
 
         // ============================================================================
         // APPLY COLORS TO EGUI VISUALS (grouped by UI element type)
@@ -388,6 +395,8 @@ impl MaterialApp {
         self.input_window.open = false;
         self.list_window.open = false;
         self.menu_window.open = false;
+        self.navigation_window.open = false;
+        self.pickers_window.open = false;
         self.progress_window.open = false;
         self.radio_window.open = false;
         self.select_window.open = false;
@@ -405,6 +414,7 @@ impl MaterialApp {
         self.carousel_window.open = false;
         self.timeline_window.open = false;
         self.toolbar_window.open = false;
+        self.search_window.open = false;
         self.svgemoji_window.open = false;
         self.symbol_window.open = false;
         self.color_pickers_open.clear(); // Also close all color pickers
@@ -412,7 +422,8 @@ impl MaterialApp {
 }
 
 impl eframe::App for MaterialApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = &ui.ctx().clone();
         // Apply theme based on settings
         self.apply_theme(ctx);
 
@@ -429,9 +440,9 @@ impl eframe::App for MaterialApp {
             match self.load_theme_from_file(&path) {
                 Ok(theme) => {
                     self.selected_file_path = Some(path.clone());
-                    self.update_theme(|global_theme| {
-                        global_theme.material_theme = Some(theme);
-                        global_theme.selected_colors.clear();
+                    self.update_theme(ctx, |settings| {
+                        settings.material_theme = Some(theme);
+                        settings.selected_colors.clear();
                     });
                 }
                 Err(e) => {
@@ -440,9 +451,9 @@ impl eframe::App for MaterialApp {
             }
         }
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                let theme = self.get_theme();
+                let theme = self.get_theme(ctx);
 
                 ui.heading("Material Design Components Demo 테스트");
                 ui.add_space(10.0);
@@ -498,6 +509,20 @@ impl eframe::App for MaterialApp {
 
                     ui.add_space(8.0);
 
+                    // Reduced motion: every Material animation jumps to its end state.
+                    ui.horizontal(|ui| {
+                        let mut reduce = MaterialTheme::reduce_motion(ctx);
+                        if ui
+                            .checkbox(&mut reduce, "Reduce motion")
+                            .on_hover_text("MaterialTheme::set_reduce_motion: animations jump to their end state")
+                            .changed()
+                        {
+                            MaterialTheme::set_reduce_motion(ctx, reduce);
+                        }
+                    });
+
+                    ui.add_space(8.0);
+
                     // Theme Mode Selector
                     ui.horizontal(|ui| {
                         ui.label("Color Mode:");
@@ -507,7 +532,7 @@ impl eframe::App for MaterialApp {
                                 let light_selected = theme.theme_mode == ThemeMode::Light;
                                 let light_button = ui.selectable_label(light_selected, "☀️ Light");
                                 if light_button.clicked() {
-                                    self.update_theme(|theme| {
+                                    self.update_theme(ctx, |theme| {
                                         theme.theme_mode = ThemeMode::Light;
                                     });
                                 }
@@ -516,7 +541,7 @@ impl eframe::App for MaterialApp {
                                 let auto_selected = theme.theme_mode == ThemeMode::Auto;
                                 let auto_button = ui.selectable_label(auto_selected, "🌗 Auto");
                                 if auto_button.clicked() {
-                                    self.update_theme(|theme| {
+                                    self.update_theme(ctx, |theme| {
                                         theme.theme_mode = ThemeMode::Auto;
                                     });
                                 }
@@ -525,7 +550,7 @@ impl eframe::App for MaterialApp {
                                 let dark_selected = theme.theme_mode == ThemeMode::Dark;
                                 let dark_button = ui.selectable_label(dark_selected, "🌙 Dark");
                                 if dark_button.clicked() {
-                                    self.update_theme(|theme| {
+                                    self.update_theme(ctx, |theme| {
                                         theme.theme_mode = ThemeMode::Dark;
                                     });
                                 }
@@ -543,7 +568,7 @@ impl eframe::App for MaterialApp {
                                 let normal_selected = theme.contrast_level == ContrastLevel::Normal;
                                 let normal_button = ui.selectable_label(normal_selected, "Normal");
                                 if normal_button.clicked() {
-                                    self.update_theme(|theme| {
+                                    self.update_theme(ctx, |theme| {
                                         theme.contrast_level = ContrastLevel::Normal;
                                     });
                                 }
@@ -551,7 +576,7 @@ impl eframe::App for MaterialApp {
                                 let medium_selected = theme.contrast_level == ContrastLevel::Medium;
                                 let medium_button = ui.selectable_label(medium_selected, "Medium");
                                 if medium_button.clicked() {
-                                    self.update_theme(|theme| {
+                                    self.update_theme(ctx, |theme| {
                                         theme.contrast_level = ContrastLevel::Medium;
                                     });
                                 }
@@ -559,7 +584,7 @@ impl eframe::App for MaterialApp {
                                 let high_selected = theme.contrast_level == ContrastLevel::High;
                                 let high_button = ui.selectable_label(high_selected, "High");
                                 if high_button.clicked() {
-                                    self.update_theme(|theme| {
+                                    self.update_theme(ctx, |theme| {
                                         theme.contrast_level = ContrastLevel::High;
                                     });
                                 }
@@ -638,7 +663,7 @@ impl eframe::App for MaterialApp {
                                     let color_changed =
                                         ui.color_edit_button_srgba(&mut temp_color).changed();
                                     if color_changed {
-                                        self.update_theme(|theme| {
+                                        self.update_theme(ctx, |theme| {
                                             theme
                                                 .selected_colors
                                                 .insert(color_name.to_string(), temp_color);
@@ -760,6 +785,19 @@ impl eframe::App for MaterialApp {
                     if ui.add(MaterialButton::filled("Menu Stories")).clicked() {
                         self.menu_window.open = true;
                     }
+                    if ui
+                        .add(MaterialButton::filled("Date & Time Picker Stories"))
+                        .clicked()
+                    {
+                        self.pickers_window.open = true;
+                    }
+
+                    if ui
+                        .add(MaterialButton::filled("Navigation Stories"))
+                        .clicked()
+                    {
+                        self.navigation_window.open = true;
+                    }
 
                     if ui
                         .add(MaterialButton::filled("Notification Stories"))
@@ -778,6 +816,10 @@ impl eframe::App for MaterialApp {
 
                     if ui.add(MaterialButton::filled("Select Stories")).clicked() {
                         self.select_window.open = true;
+                    }
+
+                    if ui.add(MaterialButton::filled("Search Stories")).clicked() {
+                        self.search_window.open = true;
                     }
 
                     if ui.add(MaterialButton::filled("Slider Stories")).clicked() {
@@ -831,6 +873,13 @@ impl eframe::App for MaterialApp {
                     }
 
                     if ui
+                        .add(MaterialButton::filled("Segmented Button & Divider Stories"))
+                        .clicked()
+                    {
+                        self.segmented_button_window.open = true;
+                    }
+
+                    if ui
                         .add(MaterialButton::filled("Top App Bar Stories"))
                         .clicked()
                     {
@@ -855,6 +904,8 @@ impl eframe::App for MaterialApp {
         self.input_window.show(ctx);
         self.list_window.show(ctx);
         self.menu_window.show(ctx);
+        self.navigation_window.show(ctx);
+        self.pickers_window.show(ctx);
         self.notification_window.show(ctx);
         self.progress_window.show(ctx);
         self.radio_window.show(ctx);
@@ -875,8 +926,10 @@ impl eframe::App for MaterialApp {
         self.dashcounter_window.show(ctx);
         self.timeline_window.show(ctx);
         self.toolbar_window.show(ctx);
+        self.search_window.show(ctx);
         self.tooltip_window.show(ctx);
         self.treeview_window.show(ctx);
+        self.segmented_button_window.show(ctx);
         self.svgemoji_window.show(ctx);
         self.symbol_window.show(ctx);
 
@@ -892,4 +945,22 @@ impl eframe::App for MaterialApp {
         //         let _image_response = ui.add(image_widget);
         //     });
     }
+}
+
+/// Applies `settings` to `ctx` alone, resolving Auto from the visuals the
+/// context already has (the OS preference eframe reported, or the last
+/// theme applied).
+fn apply_story_theme(ctx: &egui::Context, settings: &MaterialThemeContext) {
+    let dark = ctx.global_style().visuals.dark_mode;
+    theme::apply_theme_context(
+        ctx,
+        settings,
+        Some(|| {
+            if dark {
+                ThemeMode::Dark
+            } else {
+                ThemeMode::Light
+            }
+        }),
+    );
 }

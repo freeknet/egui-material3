@@ -1,3 +1,12 @@
+// ============================================================================
+// Module:       datatable_sort_persistence_test (integration test)
+// Description:  Integration tests: datatable sort persistence test.
+//
+// Dependencies: egui, egui_material3
+// ============================================================================
+
+//! Integration tests: datatable sort persistence test.
+
 /// Test: DataTable sorting state persists across redraws and scrolling
 ///
 /// Verifies that when a user clicks a column header to sort, the sort state
@@ -10,10 +19,10 @@ fn test_sort_state_persists_across_redraws() {
     let ctx = Context::default();
 
     // First frame: render table and click to sort
-    ctx.run(Default::default(), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    ctx.run_ui(Default::default(), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             let table = data_table()
-                .id(Id::new("persist_test_table"))
+                .id(Id::unique("persist_test_table"))
                 .sortable_column("Name", 120.0, false)
                 .sortable_column("Value", 80.0, true)
                 .row(|row| row.cell("Zebra").cell("100"))
@@ -28,15 +37,17 @@ fn test_sort_state_persists_across_redraws() {
                 "No column should be sorted initially"
             );
         });
-    });
+    })
+    .textures_delta
+    .clear();
 
     // Second frame: simulate clicking the first column header
-    ctx.run(Default::default(), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    ctx.run_ui(Default::default(), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             // Simulate header click by directly modifying state
-            let table_id = Id::new("persist_test_table");
+            let table_id = Id::unique("persist_test_table");
             ui.data_mut(|d| {
-                let mut state = d
+                let state = d
                     .get_persisted_mut_or_default::<egui_material3::datatable::DataTableState>(
                         table_id,
                     );
@@ -45,7 +56,7 @@ fn test_sort_state_persists_across_redraws() {
             });
 
             let table = data_table()
-                .id(Id::new("persist_test_table"))
+                .id(Id::unique("persist_test_table"))
                 .sortable_column("Name", 120.0, false)
                 .sortable_column("Value", 80.0, true)
                 .row(|row| row.cell("Zebra").cell("100"))
@@ -62,13 +73,15 @@ fn test_sort_state_persists_across_redraws() {
                 "Should be ascending"
             );
         });
-    });
+    })
+    .textures_delta
+    .clear();
 
     // Third frame: redraw without any interaction (simulate scroll)
-    ctx.run(Default::default(), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    ctx.run_ui(Default::default(), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             let table = data_table()
-                .id(Id::new("persist_test_table"))
+                .id(Id::unique("persist_test_table"))
                 .sortable_column("Name", 120.0, false)
                 .sortable_column("Value", 80.0, true)
                 .row(|row| row.cell("Zebra").cell("100"))
@@ -89,20 +102,22 @@ fn test_sort_state_persists_across_redraws() {
                 "Direction should persist"
             );
         });
-    });
+    })
+    .textures_delta
+    .clear();
 }
 
 #[test]
 fn test_sort_direction_toggles_correctly() {
     let ctx = Context::default();
 
-    ctx.run(Default::default(), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
-            let table_id = Id::new("toggle_test_table");
+    ctx.run_ui(Default::default(), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
+            let table_id = Id::unique("toggle_test_table");
 
             // Set initial sort: column 0, ascending
             ui.data_mut(|d| {
-                let mut state = d
+                let state = d
                     .get_persisted_mut_or_default::<egui_material3::datatable::DataTableState>(
                         table_id,
                     );
@@ -122,20 +137,22 @@ fn test_sort_direction_toggles_correctly() {
 
             // Simulate clicking the same column again (toggle direction)
             ui.data_mut(|d| {
-                let mut state = d
+                let state = d
                     .get_persisted_mut_or_default::<egui_material3::datatable::DataTableState>(
                         table_id,
                     );
                 state.sort_direction = SortDirection::Descending;
             });
         });
-    });
+    })
+    .textures_delta
+    .clear();
 
     // Next frame: verify direction persisted
-    ctx.run(Default::default(), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    ctx.run_ui(Default::default(), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             let table = data_table()
-                .id(Id::new("toggle_test_table"))
+                .id(Id::unique("toggle_test_table"))
                 .sortable_column("Name", 120.0, false)
                 .sortable_column("Value", 80.0, true)
                 .row(|row| row.cell("Zebra").cell("100"))
@@ -148,20 +165,22 @@ fn test_sort_direction_toggles_correctly() {
                 "Direction toggle should persist"
             );
         });
-    });
+    })
+    .textures_delta
+    .clear();
 }
 
 #[test]
 fn test_different_columns_have_independent_sort_state() {
     let ctx = Context::default();
 
-    ctx.run(Default::default(), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
-            let table_id = Id::new("multi_col_test");
+    ctx.run_ui(Default::default(), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
+            let table_id = Id::unique("multi_col_test");
 
             // Sort by column 0
             ui.data_mut(|d| {
-                let mut state = d
+                let state = d
                     .get_persisted_mut_or_default::<egui_material3::datatable::DataTableState>(
                         table_id,
                     );
@@ -181,7 +200,7 @@ fn test_different_columns_have_independent_sort_state() {
 
             // Switch to column 1
             ui.data_mut(|d| {
-                let mut state = d
+                let state = d
                     .get_persisted_mut_or_default::<egui_material3::datatable::DataTableState>(
                         table_id,
                     );
@@ -189,13 +208,15 @@ fn test_different_columns_have_independent_sort_state() {
                 state.sort_direction = SortDirection::Ascending; // Reset to ascending for new column
             });
         });
-    });
+    })
+    .textures_delta
+    .clear();
 
     // Verify column 1 is now sorted
-    ctx.run(Default::default(), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    ctx.run_ui(Default::default(), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             let table = data_table()
-                .id(Id::new("multi_col_test"))
+                .id(Id::unique("multi_col_test"))
                 .sortable_column("Name", 120.0, false)
                 .sortable_column("Value", 80.0, true)
                 .row(|row| row.cell("Zebra").cell("100"))
@@ -205,5 +226,7 @@ fn test_different_columns_have_independent_sort_state() {
             assert_eq!(response.sort_state.0, Some(1), "Should switch to column 1");
             assert_eq!(response.sort_state.1, SortDirection::Ascending);
         });
-    });
+    })
+    .textures_delta
+    .clear();
 }

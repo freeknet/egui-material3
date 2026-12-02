@@ -1,24 +1,29 @@
+// ============================================================================
+// Module:       stories::tooltip_window (example)
+// Description:  Story window demonstrating the tooltip component.
+//
+// Dependencies: eframe, egui
+// ============================================================================
+
+//! Story window demonstrating the tooltip component.
+
 #![doc(hidden)]
 
 use crate::{
-    noto_emoji, show_tooltip_on_hover, tooltip, MaterialButton, MaterialCard2, MaterialIconButton,
-    TooltipPosition,
+    noto_emoji, show_tooltip_on_hover, tooltip, with_tooltip, MaterialButton, MaterialCard2,
+    MaterialIconButton, RichTooltip, TooltipPosition,
 };
 use eframe::egui::{self, Ui, Window};
 
 #[doc(hidden)]
-pub struct TooltipWindow {
+#[derive(Default)]
+pub(crate) struct TooltipWindow {
     pub open: bool,
-}
-
-impl Default for TooltipWindow {
-    fn default() -> Self {
-        Self { open: false }
-    }
+    rich_action_clicks: usize,
 }
 
 impl TooltipWindow {
-    pub fn show(&mut self, ctx: &egui::Context) {
+    pub(crate) fn show(&mut self, ctx: &egui::Context) {
         let mut open = self.open;
         Window::new("Tooltip Stories")
             .open(&mut open)
@@ -45,7 +50,35 @@ impl TooltipWindow {
         ui.label("Hover over elements to see tooltips appear:");
     }
 
+    /// A pointer-anchored tooltip over a timeline: it follows the pointer
+    /// and shows the time under it.
+    fn render_pointer_timeline(&mut self, ui: &mut Ui) {
+        ui.heading("Pointer-anchored tooltip (timeline)");
+        ui.label("Hover the timeline and move along it: the tooltip follows the pointer");
+        let width = ui.available_width().min(600.0);
+        let (rect, response) =
+            ui.allocate_exact_size(egui::vec2(width, 32.0), egui::Sense::hover());
+        let theme = egui_material3::MaterialTheme::of(ui.ctx());
+        ui.painter().rect_filled(
+            rect,
+            4.0,
+            theme.color(egui_material3::tokens::ColorRole::SurfaceContainerHighest),
+        );
+        let seconds = 120.0;
+        egui_material3::MaterialTooltip::new("Timeline position")
+            .anchor(egui_material3::TooltipAnchor::Pointer)
+            .show_for_with(&response, |ui| {
+                if let Some(pos) = response.hover_pos() {
+                    let t = ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0) * seconds;
+                    ui.label(format!("{:01}:{:04.1}", (t / 60.0).floor(), t % 60.0));
+                }
+            });
+    }
+
     fn render_examples(&mut self, ui: &mut Ui) {
+        self.render_pointer_timeline(ui);
+        ui.add_space(20.0);
+
         // Basic Tooltips on Buttons
         ui.heading("Basic Tooltips on Buttons");
         ui.label("Hover over buttons to see tooltips:");
@@ -215,10 +248,10 @@ impl TooltipWindow {
                     .show(ui, btn1.rect);
             }
 
-            let btn2 = ui.add(MaterialButton::filled("Wide Tooltip"));
+            let btn2 = ui.add(MaterialButton::filled("Narrow Tooltip"));
             if btn2.hovered() {
-                tooltip("This tooltip has a wider maximum width to accommodate longer text without wrapping")
-                    .max_width(300.0)
+                tooltip("This tooltip has a narrower maximum width, so its text wraps sooner")
+                    .max_width(160.0)
                     .position(TooltipPosition::Top)
                     .show(ui, btn2.rect);
             }
@@ -352,6 +385,59 @@ impl TooltipWindow {
                 TooltipPosition::Top,
             );
         });
+
+        ui.add_space(20.0);
+
+        // Rich tooltips
+        ui.heading("Rich Tooltips");
+        ui.label(
+            "Subhead, supporting text and actions on a raised surface. They stay open              while the pointer is on them, so the action can be clicked:",
+        );
+
+        ui.horizontal_wrapped(|ui| {
+            let storage = ui.add(MaterialButton::outlined("Storage"));
+            let tip = RichTooltip::new(
+                "Free up space by deleting old backups, or move them to another drive.",
+            )
+            .subhead("Storage almost full")
+            .action("Manage")
+            .action("Later")
+            .show_for(&storage);
+            if tip.action_clicked == Some(0) {
+                self.rich_action_clicks += 1;
+            }
+
+            let info = ui.add(MaterialButton::outlined("Text only"));
+            RichTooltip::new("A rich tooltip with no subhead and no actions.")
+                .position(TooltipPosition::Bottom)
+                .show_for(&info);
+
+            let subhead = ui.add(MaterialButton::outlined("Subhead"));
+            RichTooltip::new("Rich tooltips can carry a title above the text.")
+                .subhead("Title")
+                .show_for(&subhead);
+        });
+        ui.label(format!(
+            "\"Manage\" clicked {} times",
+            self.rich_action_clicks
+        ));
+
+        ui.add_space(20.0);
+
+        // with_tooltip
+        ui.heading("with_tooltip");
+        ui.label("Wrap any widgets; the tooltip shows when the pointer is over them:");
+        with_tooltip(
+            ui,
+            "These two buttons share one tooltip",
+            TooltipPosition::Top,
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.add(MaterialButton::text("One"));
+                    ui.add(MaterialButton::text("Two"));
+                });
+            },
+        );
 
         ui.add_space(20.0);
 

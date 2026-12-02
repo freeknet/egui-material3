@@ -1,10 +1,19 @@
+// ============================================================================
+// Module:       stories::dialog_window (example)
+// Description:  Story window demonstrating the dialog component.
+//
+// Dependencies: eframe, egui
+// ============================================================================
+
+//! Story window demonstrating the dialog component.
+
 #![doc(hidden)]
 
-use crate::{dialog, MaterialButton};
+use crate::{dialog, FullScreenDialog, MaterialButton};
 use eframe::egui::{self, Window};
 
 #[doc(hidden)]
-pub struct DialogWindow {
+pub(crate) struct DialogWindow {
     pub open: bool,
     quick: bool,
     no_focus_trap: bool,
@@ -25,6 +34,10 @@ pub struct DialogWindow {
     custom_padding_dialog_open: bool,
     multi_action_dialog_open: bool,
     wizard_dialog_open: bool,
+    rename_dialog_open: bool,
+    rename_value: String,
+    full_screen_open: bool,
+    last_close: String,
     wizard_current_step: usize,
     wizard_name: String,
     wizard_email: String,
@@ -71,6 +84,10 @@ impl Default for DialogWindow {
             custom_padding_dialog_open: false,
             multi_action_dialog_open: false,
             wizard_dialog_open: false,
+            rename_dialog_open: false,
+            rename_value: "Untitled".to_string(),
+            full_screen_open: false,
+            last_close: String::new(),
             wizard_current_step: 0,
             wizard_name: String::new(),
             wizard_email: String::new(),
@@ -97,7 +114,7 @@ impl Default for DialogWindow {
 }
 
 impl DialogWindow {
-    pub fn show(&mut self, ctx: &egui::Context) {
+    pub(crate) fn show(&mut self, ctx: &egui::Context) {
         let mut open = self.open;
         Window::new("Dialog Stories")
             .open(&mut open)
@@ -336,14 +353,66 @@ impl DialogWindow {
                 self.wizard_dialog_open = true;
                 self.wizard_current_step = 0; // Reset to first step
             }
+
+            if ui
+                .add(MaterialButton::filled("Rename (response)"))
+                .clicked()
+            {
+                self.rename_dialog_open = true;
+            }
+
+            if ui
+                .add(MaterialButton::filled("Full-screen Dialog"))
+                .clicked()
+            {
+                self.full_screen_open = true;
+            }
         });
+        if !self.last_close.is_empty() {
+            ui.label(format!("Last dialog closed by: {}", self.last_close));
+        }
+    }
+
+    // Shown every frame (not only while open) so they animate out, and
+    // report how they closed through the response.
+    fn show_response_dialogs(&mut self, ctx: &egui::Context) {
+        let mut value = self.rename_value.clone();
+        let rename = dialog(
+            egui::Id::unique("rename_dialog"),
+            "Rename",
+            &mut self.rename_dialog_open,
+        )
+        .icon("edit")
+        .close_button(true)
+        .content(|ui, _| ui.text_edit_singleline(&mut value).changed())
+        .text_action("Cancel", || {})
+        .filled_action("Rename", || {})
+        .show(ctx);
+        if rename.close_reason == Some(crate::DialogCloseReason::Action(1)) {
+            self.rename_value = value;
+        }
+        let full = FullScreenDialog::new(
+            egui::Id::unique("full_screen_dialog"),
+            "New event",
+            &mut self.full_screen_open,
+        )
+        .action("Save")
+        .show(ctx, |ui, _| {
+            ui.label("A full-screen dialog covers the window.");
+            ui.label("Close it with the X, Save, or Escape.");
+        });
+        if let Some(reason) = rename.close_reason.or(full.close_reason) {
+            self.last_close = format!("{reason:?}");
+        }
     }
 
     fn show_dialogs(&mut self, ctx: &egui::Context) {
+        self.show_response_dialogs(ctx);
+
         // Standard Dialog
         if self.standard_dialog_open {
             dialog(
-                "standard_dialog",
+                egui::Id::unique("standard_dialog"),
                 &self.headline,
                 &mut self.standard_dialog_open,
             )
@@ -363,7 +432,7 @@ impl DialogWindow {
 
         // Alert Dialog
         if self.alert_dialog_open {
-            dialog("alert_dialog", "Alert", &mut self.alert_dialog_open)
+            dialog(egui::Id::unique("alert_dialog"), "Alert", &mut self.alert_dialog_open)
                 .max_width(320.0)
                 .content(|ui, _open| {
                     ui.label("This is a standard alert dialog. Alert dialogs interrupt users with urgent information, details, or actions.");
@@ -377,7 +446,7 @@ impl DialogWindow {
         // Confirm Dialog - demonstrates icon usage
         if self.confirm_dialog_open {
             dialog(
-                "confirm_dialog",
+                egui::Id::unique("confirm_dialog"),
                 "Permanently delete?",
                 &mut self.confirm_dialog_open,
             )
@@ -400,7 +469,7 @@ impl DialogWindow {
         // Choice Dialog - demonstrates radio buttons
         if self.choice_dialog_open {
             dialog(
-                "choice_dialog",
+                egui::Id::unique("choice_dialog"),
                 "Choose your favorite pet",
                 &mut self.choice_dialog_open,
             )
@@ -423,7 +492,7 @@ impl DialogWindow {
         // Form Dialog - demonstrates form inputs
         if self.form_dialog_open {
             dialog(
-                "form_dialog",
+                egui::Id::unique("form_dialog"),
                 "Create new contact",
                 &mut self.form_dialog_open,
             )
@@ -467,7 +536,7 @@ impl DialogWindow {
         // Icon Dialog - demonstrates centered icon above title
         if self.icon_dialog_open {
             dialog(
-                "icon_dialog",
+                egui::Id::unique("icon_dialog"),
                 "Save your changes?",
                 &mut self.icon_dialog_open,
             )
@@ -491,7 +560,7 @@ impl DialogWindow {
         // Scrollable Dialog - demonstrates scrollable content
         if self.scrollable_dialog_open {
             dialog(
-                "scrollable_dialog",
+                egui::Id::unique("scrollable_dialog"),
                 "Terms and Conditions",
                 &mut self.scrollable_dialog_open,
             )
@@ -518,7 +587,7 @@ impl DialogWindow {
         // Long Content Dialog
         if self.long_content_dialog_open {
             dialog(
-                "long_content_dialog",
+                egui::Id::unique("long_content_dialog"),
                 "Important Information",
                 &mut self.long_content_dialog_open,
             )
@@ -541,7 +610,7 @@ impl DialogWindow {
         // Custom Padding Dialog - uses user-defined padding
         if self.custom_padding_dialog_open {
             dialog(
-                "custom_padding_dialog",
+                egui::Id::unique("custom_padding_dialog"),
                 "Custom Padding",
                 &mut self.custom_padding_dialog_open,
             )
@@ -565,7 +634,7 @@ impl DialogWindow {
         // Multi-Action Dialog - demonstrates many action buttons
         if self.multi_action_dialog_open {
             dialog(
-                "multi_action_dialog",
+                egui::Id::unique("multi_action_dialog"),
                 "Multiple Actions",
                 &mut self.multi_action_dialog_open,
             )
@@ -593,7 +662,7 @@ impl DialogWindow {
 
         // Floating Sheet
         if self.floating_sheet_open {
-            dialog("floating_sheet", "Floating Sheet", &mut self.floating_sheet_open)
+            dialog(egui::Id::unique("floating_sheet"), "Floating Sheet", &mut self.floating_sheet_open)
                 .max_width(400.0)
                 .content(|ui, _open| {
                     ui.label("This is a floating sheet with title. Floating sheets offer no action buttons at the bottom, but there's a close icon button at the top right. They accept any HTML content.");
@@ -604,7 +673,7 @@ impl DialogWindow {
         // Scrollable Settings Dialog
         if self.settings_dialog_open {
             dialog(
-                "settings_dialog",
+                egui::Id::unique("settings_dialog"),
                 "Settings",
                 &mut self.settings_dialog_open,
             )
@@ -630,7 +699,7 @@ impl DialogWindow {
         // Wizard Dialog - using enhanced dialog() builder with programmatic close
         if self.wizard_dialog_open {
             let mut open = self.wizard_dialog_open;
-            dialog("wizard_dialog", "Setup Wizard", &mut open)
+            dialog(egui::Id::unique("wizard_dialog"), "Setup Wizard", &mut open)
                 .max_width(500.0)
                 .content(|ui, open| {
                     // Step indicator
@@ -667,10 +736,9 @@ impl DialogWindow {
                         if ui
                             .add(MaterialButton::outlined("Previous").enabled(can_go_back))
                             .clicked()
+                            && self.wizard_current_step > 0
                         {
-                            if self.wizard_current_step > 0 {
-                                self.wizard_current_step -= 1;
-                            }
+                            self.wizard_current_step -= 1;
                         }
 
                         ui.add_space(10.0);

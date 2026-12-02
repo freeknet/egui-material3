@@ -1,10 +1,19 @@
+// ============================================================================
+// Module:       stories::input_window (example)
+// Description:  Story window demonstrating the input component.
+//
+// Dependencies: eframe, egui
+// ============================================================================
+
+//! Story window demonstrating the input component.
+
 #![doc(hidden)]
 
-use crate::{MaterialButton, MaterialInput};
+use crate::{MaterialButton, MaterialInput, MaterialNumberField};
 use eframe::egui::{self, Window};
 
 #[doc(hidden)]
-pub struct InputWindow {
+pub(crate) struct InputWindow {
     pub open: bool,
 
     // Basic inputs
@@ -51,6 +60,17 @@ pub struct InputWindow {
     url_field: String,
     number_field: String,
 
+    // Prefix, suffix, clickable trailing icon, multi-line
+    price: String,
+    weight: String,
+    clearable_search: String,
+    notes: String,
+
+    // Dense fields
+    dense_name: String,
+    dense_gain: f64,
+    dense_fps: u32,
+
     // Test field
     test_text: String,
 }
@@ -83,13 +103,20 @@ impl Default for InputWindow {
             email_field: String::new(),
             url_field: String::new(),
             number_field: String::new(),
+            price: String::new(),
+            weight: String::new(),
+            clearable_search: "Material".to_string(),
+            notes: String::new(),
+            dense_name: String::new(),
+            dense_gain: -3.0,
+            dense_fps: 30,
             test_text: String::new(),
         }
     }
 }
 
 impl InputWindow {
-    pub fn show(&mut self, ctx: &egui::Context) {
+    pub(crate) fn show(&mut self, ctx: &egui::Context) {
         let mut open = self.open;
         Window::new("Input Stories")
             .open(&mut open)
@@ -129,6 +156,11 @@ impl InputWindow {
                     ui.separator();
                     ui.add_space(20.0);
 
+                    self.render_affix_examples(ui);
+                    ui.add_space(20.0);
+                    ui.separator();
+                    ui.add_space(20.0);
+
                     self.render_character_counter(ui);
                     ui.add_space(20.0);
                     ui.separator();
@@ -146,6 +178,11 @@ impl InputWindow {
 
                     self.render_validation_examples(ui);
                     ui.add_space(20.0);
+                    ui.separator();
+                    ui.add_space(20.0);
+
+                    self.render_dense_examples(ui);
+                    ui.add_space(20.0);
 
                     ui.add(
                         egui::TextEdit::singleline(&mut self.test_text)
@@ -153,8 +190,7 @@ impl InputWindow {
                             .text_color(egui::Color32::from_rgb(0, 255, 0)) // Change active text color
                             .background_color(egui::Color32::BLACK) // Box background
                             .margin(egui::vec2(10.0, 10.0)) // Padding around text
-                            .font(egui::FontId::monospace(16.0)) // Custom text font/size
-                            .frame(true), // False strips the background border entirely
+                            .font(egui::FontId::monospace(16.0)), // Custom text font/size
                     );
                 });
             });
@@ -181,6 +217,62 @@ impl InputWindow {
 
         ui.add_space(10.0);
         ui.label("Material Design 3 text input fields with filled and outlined variants");
+    }
+
+    fn render_dense_examples(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Dense Fields and Number Fields");
+        ui.label("Density 0 to -3 (56 to 32 dp); dense fields paint the label as a placeholder");
+        ui.add_space(10.0);
+        for density in [0, -1, -2, -3] {
+            ui.add(
+                MaterialInput::outlined(&mut self.dense_name)
+                    .label(format!("Clip name (density {density})"))
+                    .density(density),
+            );
+            ui.add_space(8.0);
+        }
+        ui.label("Desktop densities -4 and -5 (28 and 24 dp, non-token values), an explicit height and font, and glyph icons:");
+        for density in [-4, -5] {
+            ui.add(
+                MaterialInput::outlined(&mut self.dense_name)
+                    .label(format!("Clip name (density {density})"))
+                    .leading_icon("search")
+                    .trailing_icon(egui_material3::Icon::from('\u{e5cd}'))
+                    .density(density),
+            );
+            ui.add_space(8.0);
+        }
+        ui.add(
+            MaterialInput::filled(&mut self.dense_name)
+                .label("Clip name (22 px, 12 pt)")
+                .height(22.0)
+                .font(egui::FontId::proportional(12.0)),
+        );
+        ui.add_space(8.0);
+        ui.label("Number fields: drag sideways, Up/Down, Page Up/Down, or type");
+        ui.horizontal(|ui| {
+            ui.add(
+                MaterialNumberField::new(&mut self.dense_gain)
+                    .label("Gain")
+                    .range(-60.0..=12.0)
+                    .step(0.5)
+                    .decimals(1)
+                    .suffix("dB"),
+            );
+            ui.add(
+                MaterialNumberField::filled(&mut self.dense_fps)
+                    .label("Frame rate")
+                    .range(1..=240),
+            );
+            ui.add(
+                MaterialNumberField::new(&mut self.dense_gain)
+                    .label("Gain (compact)")
+                    .range(-60.0..=12.0)
+                    .step(0.5)
+                    .decimals(1)
+                    .compact(true),
+            );
+        });
     }
 
     fn render_basic_inputs(&mut self, ui: &mut egui::Ui) {
@@ -290,6 +382,45 @@ impl InputWindow {
                 .label("Phone")
                 .leading_icon("phone")
                 .trailing_icon("clear"),
+        );
+    }
+
+    fn render_affix_examples(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Prefix, Suffix, Trailing Button and Multi-line");
+        ui.label("Prefix and suffix appear once the label floats");
+        ui.add_space(10.0);
+
+        ui.add(
+            MaterialInput::filled(&mut self.price)
+                .label("Price")
+                .prefix("$")
+                .placeholder("0.00"),
+        );
+        ui.add_space(10.0);
+
+        ui.add(
+            MaterialInput::outlined(&mut self.weight)
+                .label("Weight")
+                .suffix("kg"),
+        );
+        ui.add_space(10.0);
+
+        let search = MaterialInput::outlined(&mut self.clearable_search)
+            .label("Search")
+            .leading_icon("search")
+            .trailing_icon_button("close", "Clear search")
+            .show(ui);
+        if search.trailing_icon_clicked {
+            self.clearable_search.clear();
+        }
+        ui.add_space(10.0);
+
+        ui.add(
+            MaterialInput::filled(&mut self.notes)
+                .label("Notes")
+                .multiline(true)
+                .min_lines(3)
+                .helper_text("Enter inserts a new line"),
         );
     }
 

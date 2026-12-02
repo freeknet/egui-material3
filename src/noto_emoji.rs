@@ -1,6 +1,20 @@
+// ============================================================================
+// Module:       noto_emoji
+// Description:  Noto Emoji Unicode constants — fallback emoji font available in egui.
+//
+// Dependencies: std only
+// ============================================================================
+
 //! Noto Emoji Unicode constants — fallback emoji font available in egui.
 //!
 //! Usage: `MaterialIcon::new(noto_emoji::SPARKLES)`
+
+// About 1400 constants named after their Unicode character names; a doc
+// line per constant would repeat the name (see CLAUDE.md).
+#![expect(
+    missing_docs,
+    reason = "generated emoji table: each constant is named after its Unicode name"
+)]
 
 // --- Punctuation & Basic Symbols ---
 pub const NUMBER_SIGN: &str = "\u{0023}";

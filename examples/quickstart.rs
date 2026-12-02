@@ -1,3 +1,10 @@
+// ============================================================================
+// Module:       quickstart (example)
+// Description:  A minimal egui-material3 app: the README's quick start.
+//
+// Dependencies: eframe, egui, egui_material3
+// ============================================================================
+
 //! Minimal egui-material3 app. This is the "Quick start" code from the README.
 //!
 //! ```sh
@@ -6,11 +13,9 @@
 
 use eframe::egui;
 use egui_material3::{
-    theme::{
-        apply_theme, load_fonts, load_themes, setup_local_fonts_from_bytes, setup_local_theme,
-        ThemeMode,
-    },
-    MaterialButton, MaterialCheckbox, MaterialChip, MaterialSlider, MaterialSwitch,
+    fonts,
+    theme::{apply_theme_context, theme_context_of, ThemeMode},
+    MaterialButton, MaterialCheckbox, MaterialChip, MaterialSlider, MaterialSwitch, MaterialTheme,
 };
 
 fn main() -> eframe::Result {
@@ -21,17 +26,11 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(|cc| {
-            // 1. Register the Material Symbols icon font (used for icon names like "add").
-            setup_local_fonts_from_bytes(
-                "MaterialSymbolsOutlined",
-                include_bytes!("../resources/MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf"),
-            );
-            // 2. Pick a theme exported from the Material Theme Builder (None = built-in default).
-            setup_local_theme(None);
-            // 3. Install fonts and theme into egui.
-            load_fonts(&cc.egui_ctx);
-            load_themes();
-            apply_theme(&cc.egui_ctx, None::<fn() -> ThemeMode>);
+            // Roboto at the type scale's weights, Material Symbols (used by icon
+            // names such as "check"), and the type scale mapped into egui's text styles.
+            fonts::install(&cc.egui_ctx);
+            // Compose's baseline light scheme for this context's widgets.
+            MaterialTheme::set(&cc.egui_ctx, MaterialTheme::baseline(false));
             Ok(Box::<App>::default())
         }),
     )
@@ -46,40 +45,36 @@ struct App {
 }
 
 impl eframe::App for App {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("Settings");
-            ui.add_space(8.0);
-
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        egui::CentralPanel::default().show(ui, |ui| {
             ui.add(MaterialCheckbox::new(
                 &mut self.notifications,
                 "Email notifications",
             ));
+
             if ui
                 .add(MaterialSwitch::new(&mut self.dark_mode).text("Dark mode"))
                 .changed()
             {
-                let mode = if self.dark_mode {
+                // Also themes egui's own visuals, so the panel background follows.
+                let mut settings = theme_context_of(ui.ctx());
+                settings.theme_mode = if self.dark_mode {
                     ThemeMode::Dark
                 } else {
                     ThemeMode::Light
                 };
-                egui_material3::theme::set_theme_mode(mode);
-                apply_theme(ctx, None::<fn() -> ThemeMode>);
+                apply_theme_context(ui.ctx(), &settings, None::<fn() -> ThemeMode>);
             }
+
             ui.add(MaterialSlider::new(&mut self.volume, 0.0..=100.0).text("Volume"));
             ui.add(MaterialChip::filter("Starred only", &mut self.starred));
 
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if ui
-                    .add(MaterialButton::filled("Save").leading_icon("check"))
-                    .clicked()
-                {
-                    println!("saved");
-                }
-                ui.add(MaterialButton::outlined("Cancel"));
-            });
+            if ui
+                .add(MaterialButton::filled("Save").leading_icon("check"))
+                .clicked()
+            {
+                // ...
+            }
         });
     }
 }

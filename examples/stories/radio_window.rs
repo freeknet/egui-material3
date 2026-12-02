@@ -1,3 +1,12 @@
+// ============================================================================
+// Module:       stories::radio_window (example)
+// Description:  Story window demonstrating the radio component.
+//
+// Dependencies: eframe, egui
+// ============================================================================
+
+//! Story window demonstrating the radio component.
+
 #![doc(hidden)]
 
 use crate::{radio, radio_group, radio_list_tile, ListTileControlAffinity, MaterialButton};
@@ -20,7 +29,7 @@ enum MusicGenre {
 }
 
 #[doc(hidden)]
-pub struct RadioWindow {
+pub(crate) struct RadioWindow {
     pub open: bool,
     disabled: bool,
     // Radio states
@@ -57,7 +66,7 @@ impl Default for RadioWindow {
 }
 
 impl RadioWindow {
-    pub fn show(&mut self, ctx: &egui::Context) {
+    pub(crate) fn show(&mut self, ctx: &egui::Context) {
         let mut open = self.open;
         Window::new("Radio Stories")
             .open(&mut open)
@@ -160,11 +169,13 @@ impl RadioWindow {
 
     fn render_radio_groups(&mut self, ui: &mut egui::Ui) {
         ui.heading("Radio Groups with Enums");
+        ui.label("Each group is one Tab stop; the arrow keys move the selection.");
 
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.label("Animals:");
                 let mut animals_group = radio_group(&mut self.animals_selected)
+                    .id_salt("animals")
                     .option(Animal::Birds, "Birds")
                     .option(Animal::Cats, "Cats")
                     .option(Animal::Dogs, "Dogs");
@@ -181,6 +192,7 @@ impl RadioWindow {
             ui.vertical(|ui| {
                 ui.label("Music Genres:");
                 let mut music_group = radio_group(&mut self.music_selected)
+                    .id_salt("music")
                     .option(MusicGenre::Rock, "Rock")
                     .option(MusicGenre::Jazz, "Jazz")
                     .option(MusicGenre::Classical, "Classical")

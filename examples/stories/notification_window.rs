@@ -1,11 +1,22 @@
+// ============================================================================
+// Module:       stories::notification_window (example)
+// Description:  Story window demonstrating the notification component.
+//
+// Dependencies: eframe, egui
+// ============================================================================
+
+//! Story window demonstrating the notification component.
+
 #![doc(hidden)]
 
-use crate::{notification, MaterialButton, NotificationAlign};
+use crate::{
+    notification, BannerExt, BannerTone, MaterialBanner, MaterialButton, NotificationAlign,
+};
 use eframe::egui::{self, Ui, Window};
 use std::time::{Duration, Instant};
 
 #[doc(hidden)]
-pub struct NotificationWindow {
+pub(crate) struct NotificationWindow {
     pub open: bool,
     // State for different notification examples
     show_basic: bool,
@@ -36,12 +47,15 @@ pub struct NotificationWindow {
     custom_closeable: bool,
     // Alignment setting
     notification_align: NotificationAlign,
+    // Which inline banners were dismissed (Info, Warning, Error, Success).
+    banners_dismissed: [bool; 4],
 }
 
 impl Default for NotificationWindow {
     fn default() -> Self {
         Self {
             open: false,
+            banners_dismissed: [false; 4],
             show_basic: false,
             show_with_icon: false,
             show_with_subtitle: false,
@@ -72,7 +86,7 @@ impl Default for NotificationWindow {
 }
 
 impl NotificationWindow {
-    pub fn show(&mut self, ctx: &egui::Context) {
+    pub(crate) fn show(&mut self, ctx: &egui::Context) {
         let mut open = self.open;
         Window::new("Notification Stories")
             .open(&mut open)
@@ -145,6 +159,40 @@ impl NotificationWindow {
     }
 
     fn render_examples(&mut self, ui: &mut Ui) {
+        ui.heading("Inline Banners");
+        ui.label("MaterialBanner sits in the layout. Tones come from the theme.");
+        let tones = [
+            (BannerTone::Info, "A new version is available."),
+            (
+                BannerTone::Warning,
+                "You are offline. Changes will sync later.",
+            ),
+            (
+                BannerTone::Error,
+                "Rendering failed: the output folder is read-only.",
+            ),
+            (BannerTone::Success, "Export finished."),
+        ];
+        for ((tone, message), dismissed) in tones.into_iter().zip(self.banners_dismissed.iter_mut())
+        {
+            if *dismissed {
+                continue;
+            }
+            let banner = ui.add_banner(
+                MaterialBanner::new(message)
+                    .tone(tone)
+                    .default_icon(true)
+                    .action("Details")
+                    .dismissible(true),
+            );
+            *dismissed = banner.dismissed();
+            ui.add_space(8.0);
+        }
+        if ui.button("Reset banners").clicked() {
+            self.banners_dismissed = [false; 4];
+        }
+        ui.add_space(20.0);
+
         // Basic Notification
         ui.heading("Basic Notification");
         ui.label("Simple notification with title and text (auto-dismisses after 5 seconds):");
@@ -154,11 +202,9 @@ impl NotificationWindow {
                 self.show_basic = true;
                 self.basic_show_time = Some(Instant::now());
             }
-            if self.show_basic {
-                if ui.add(MaterialButton::text("Hide")).clicked() {
-                    self.show_basic = false;
-                    self.basic_show_time = None;
-                }
+            if self.show_basic && ui.add(MaterialButton::text("Hide")).clicked() {
+                self.show_basic = false;
+                self.basic_show_time = None;
             }
         });
 
@@ -199,11 +245,9 @@ impl NotificationWindow {
                 self.show_with_icon = true;
                 self.with_icon_show_time = Some(Instant::now());
             }
-            if self.show_with_icon {
-                if ui.add(MaterialButton::text("Hide")).clicked() {
-                    self.show_with_icon = false;
-                    self.with_icon_show_time = None;
-                }
+            if self.show_with_icon && ui.add(MaterialButton::text("Hide")).clicked() {
+                self.show_with_icon = false;
+                self.with_icon_show_time = None;
             }
         });
 
@@ -247,11 +291,9 @@ impl NotificationWindow {
                 self.show_with_subtitle = true;
                 self.with_subtitle_show_time = Some(Instant::now());
             }
-            if self.show_with_subtitle {
-                if ui.add(MaterialButton::text("Hide")).clicked() {
-                    self.show_with_subtitle = false;
-                    self.with_subtitle_show_time = None;
-                }
+            if self.show_with_subtitle && ui.add(MaterialButton::text("Hide")).clicked() {
+                self.show_with_subtitle = false;
+                self.with_subtitle_show_time = None;
             }
         });
 
@@ -292,11 +334,9 @@ impl NotificationWindow {
                 self.show_full = true;
                 self.full_show_time = Some(Instant::now());
             }
-            if self.show_full {
-                if ui.add(MaterialButton::text("Hide")).clicked() {
-                    self.show_full = false;
-                    self.full_show_time = None;
-                }
+            if self.show_full && ui.add(MaterialButton::text("Hide")).clicked() {
+                self.show_full = false;
+                self.full_show_time = None;
             }
         });
 
@@ -341,16 +381,8 @@ impl NotificationWindow {
             }
         });
 
-        // Check for auto-dismiss
-        if self.show_closeable {
-            if let Some(show_time) = self.closeable_show_time {
-                if show_time.elapsed() >= Duration::from_secs(5) {
-                    self.show_closeable = false;
-                    self.closeable_show_time = None;
-                }
-            }
-        }
-
+        // The notification times itself out (`auto_dismiss`) and reports it
+        // as a change, like a click on its close button.
         if self.show_closeable {
             let response = ui.add(
                 notification()
@@ -358,11 +390,12 @@ impl NotificationWindow {
                     .text("Click the close button or anywhere on notification to dismiss")
                     .icon("info")
                     .closeable(true)
+                    .auto_dismiss(Duration::from_secs(5))
                     .align(self.notification_align)
                     .opened(true),
             );
 
-            // Close button was clicked or notification was clicked
+            // Timed out, close button clicked, or notification clicked
             if response.changed() || response.clicked() {
                 self.show_closeable = false;
                 self.closeable_show_time = None;

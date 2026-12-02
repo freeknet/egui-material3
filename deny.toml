@@ -1,0 +1,84 @@
+# cargo-deny configuration, enforced by the `deny` job in CI.
+# `cargo install cargo-deny --locked && cargo deny check --all-features`
+# locally gives the same answer.
+
+[graph]
+# The desktop targets the crate is built and tested for in CI.
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+all-features = true
+
+[advisories]
+yanked = "warn"
+# An entry must say which crate, what pulls it in, why there is no fix, and
+# what would clear it.
+ignore = [
+    # async-std 1.13 (discontinued) and pin-utils 0.1 (archived), both
+    # unmaintained, not vulnerable. Pulled in by dark-light 2.0, which the
+    # optional `system-theme` feature (off by default) uses to detect the
+    # OS light/dark preference; the default build does not have them.
+    # There is no dark-light release without them. Cleared by a dark-light
+    # release that drops async-std, or by replacing dark-light.
+    { id = "RUSTSEC-2025-0052", reason = "async-std via dark-light 2.0 (system-theme feature); unmaintained, not vulnerable" },
+    { id = "RUSTSEC-2026-0441", reason = "pin-utils via async-std via dark-light 2.0 (system-theme feature); unmaintained, not vulnerable" },
+    # rustybuzz 0.20 and ttf-parser 0.25, unmaintained, not vulnerable.
+    # Pulled in by resvg/usvg behind the optional `svg` feature (off by
+    # default), and in dev by egui_extras' svg loader (tests, examples).
+    # The default build does not have them: eframe, whose winit decorations
+    # (sctk-adwaita -> ab_glyph) also pulled ttf-parser in on Linux, is a
+    # dev-dependency on every desktop target and is built without them.
+    # Cleared when resvg moves to harfrust/skrifa.
+    { id = "RUSTSEC-2026-0206", reason = "rustybuzz via resvg/usvg (svg feature, dev svg loader); unmaintained, not vulnerable" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser via resvg/usvg/fontdb (svg feature, dev svg loader); unmaintained, not vulnerable" },
+    # zvariant, zvariant_derive and zbus_names, unmaintained, not
+    # vulnerable. Pulled in on Linux by dark-light -> ashpd behind the
+    # optional `system-theme` feature (off by default), and in dev by the
+    # examples' eframe -> egui-winit -> accesskit_unix (AT-SPI over D-Bus).
+    # The default build does not have them: eframe is a dev-dependency.
+    # Cleared by dark-light and accesskit releases that move off them.
+    { id = "RUSTSEC-2026-0370", reason = "zvariant via dark-light/ashpd (system-theme feature) and the examples' eframe; unmaintained, not vulnerable" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names via dark-light/ashpd (system-theme feature) and the examples' eframe; unmaintained, not vulnerable" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive via dark-light/ashpd (system-theme feature) and the examples' eframe; unmaintained, not vulnerable" },
+]
+
+[licenses]
+# egui-material3 itself is MIT OR Apache-2.0. Everything it pulls in,
+# including the optional spreadsheet (rusqlite with bundled SQLite) and
+# ondemand (ureq) features, must be under a licence on this list.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "0BSD",
+    "Unlicense",
+    "BSL-1.0",
+    # egui's bundled default fonts (epaint_default_fonts) come in under
+    # these. Font licences, permissive for embedding and redistribution.
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+    # webpki-roots ships the Mozilla CA bundle as data under
+    # CDLA-Permissive-2.0 (pulled in by ureq for HTTPS: the ondemand font
+    # download, and the examples). Permissive, data only.
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+ignore = false
+
+[bans]
+multiple-versions = "warn"
+deny = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# .cargo/config.toml patches resvg/usvg 0.45 (egui_extras' SVG loader, a
+# dev-dependency here) to the crate author's fork. It only affects local
+# builds of this repository; the published crate resolves crates.io.
+# Cleared when that patch is dropped.
+allow-git = ["https://github.com/nikescar/resvg"]
