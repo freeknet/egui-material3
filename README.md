@@ -533,10 +533,10 @@ fn tree(ui: &mut egui::Ui, state: &mut TreeViewState) {
 | Selection | `MaterialCheckbox`, `MaterialRadio`, `MaterialRadioGroup`, `RadioListTile`, `MaterialSwitch`, `MaterialSlider`, `MaterialRangeSlider`, `MaterialChip` |
 | Text input | `MaterialInput` (filled, outlined), `MaterialNumberField`, `MaterialSelect`, `search::MaterialSearch` |
 | Pickers | `date_picker::DatePicker`, `DatePickerDialog`, `DockedDatePicker`, `time_picker::TimePicker` |
-| Menus | `MaterialMenu` |
-| Navigation | `NavigationBar`, `NavigationRail`, `MaterialDrawer`, `MaterialTabs`, `MaterialBreadcrumbs` |
+| Menus | `MaterialMenu`, `MaterialMenuItem` (full-width rows for egui's own `ui.menu_button` and context menus) |
+| Navigation | `NavigationBar`, `NavigationRail`, `MaterialDrawer`, `MaterialTabs` (per-tab tooltips and accessible labels), `MaterialBreadcrumbs` |
 | App bars and toolbars | `MaterialTopAppBar`, `MaterialBottomAppBar`, `MaterialToolbar`, `MaterialFloatingToolbar` |
-| Containment | `MaterialCard2`, `MaterialDialog`, `FullScreenDialog`, `BottomSheet`, `SideSheet`, `MaterialActionSheet`, `MaterialDivider` |
+| Containment | `MaterialCard2`, `MaterialDialog` (with `destructive_action`), `FullScreenDialog`, `BottomSheet`, `SideSheet`, `MaterialActionSheet`, `MaterialDivider` |
 | Communication | `MaterialSnackbar`, `SnackbarHost`, `MaterialTooltip`, `RichTooltip`, `MaterialBanner`, `MaterialNotification`, `MaterialBadge`, `MaterialProgress`, `LoadingIndicator` |
 | Lists and data | `MaterialList`, `MaterialDataTable`, `MaterialTreeView`, `MaterialTimeline`, `MaterialDashCounter`, `MaterialSpreadsheet` (feature `spreadsheet`) |
 | Media and layout | `MaterialCarousel`, `MaterialImageList` (standard, masonry, woven), `MaterialLayoutGrid` |
