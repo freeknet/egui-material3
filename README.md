@@ -121,6 +121,41 @@ The flag is per context. Indeterminate progress and loading indicators
 keep moving, since their motion is the information. egui's own widgets
 and popups follow `Style::animation_time`, which the app sets separately.
 
+### Density and type scale
+
+A dense desktop app does not have to pass `.density()`, `.dense()` or
+`.small()` to every widget. Set them once on the theme:
+
+```rust,ignore
+use egui_material3::{Density, MaterialTheme};
+
+MaterialTheme::set(
+    ctx,
+    MaterialTheme::baseline(false)
+        .with_density(Density::new(-3)) // -5..=0, default 0
+        .with_type_scale(0.875),        // 0.75..=1.25, default 1.0
+);
+```
+
+`Density` follows Compose's `VisualDensity`: each step below zero takes
+4 dp off a control's container height, to 24 dp, and below zero the 48 dp
+minimum touch target is off. Text fields, number fields and selects keep
+their own 8 dp-per-step table (56, 48, 40, 32 dp, then 28 and 24 dp at -4
+and -5); switches go dense at -2; checkbox and radio state layers shrink
+from 40 dp to 24 dp. Covered: buttons, icon buttons, text, number and
+select fields, segmented buttons, switches, checkboxes, radios, chips,
+tabs, list rows, menu items and navigation rail items. A widget's own
+explicit setting (`.density(..)`, `.dense(..)`, `.compact(..)`, `.small()`,
+`.size(..)`, `.height(..)`) always wins; the theme applies only to what the
+caller left unset.
+
+`type_scale` multiplies every type-scale size and line height, in
+`TypeStyle::font_id`, `text_format` and `layout_job` and in the egui text
+styles. Custom widgets that need the numbers read `TypeStyle::scaled(ctx)`.
+Density 0 and scale 1.0, the defaults, change nothing.
+`theme::apply_theme_context` keeps the density and scale already set on the
+context.
+
 ## Components
 
 | Group | Components |
