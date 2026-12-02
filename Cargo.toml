@@ -18,7 +18,8 @@ exclude = [
     "resources/*.ttf",
     "resources/noto/**",
     "resources/twemoji/**",
-    "resources/solar/**"
+    "resources/solar/**",
+    "docs/images/**"
 ]
 
 [features]
@@ -146,6 +147,14 @@ path = "examples/mvvm_todo_example.rs"
 name = "svg_icon_demo"
 path = "examples/svg_icon_demo.rs"
 required-features = ["svg_emoji"]
+
+[[example]]
+name = "quickstart"
+path = "examples/quickstart.rs"
+
+[[example]]
+name = "screenshots"
+path = "examples/screenshots.rs"
 
 # House rules, enforced on every target (lib, tests, examples, build script).
 # Suppress one with `#[expect(lint, reason = "...")]`, never `#[allow]`:
