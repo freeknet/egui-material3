@@ -338,6 +338,18 @@ fn text_fields(
 
 Also `MaterialNumberField` and `search::MaterialSearch`.
 
+- `MaterialNumberField` takes `.formatter(|v| ...)` and `.parser(|text| ...)`
+  (`50 %` for a stored 0.5), `.speed(units_per_point)` for dragging, and is
+  96 dp wide by default when the theme density is below zero
+  (`number_field::COMPACT_WIDTH`).
+- `MaterialSelect::for_value(&mut value)` binds a select to any
+  `T: PartialEq + Clone` with `.options([(value, "label"), ...])`; the
+  index-based `MaterialSelect::new` is unchanged.
+- `MaterialInput::edit_id(id)` names the inner `TextEdit`, so the app can
+  `ctx.memory_mut(|m| m.request_focus(id))` (a Ctrl+F search box);
+  `MaterialInput::edit_id_for_salt(ui, salt)` gives the id an `.id_salt`
+  field uses.
+
 ### Cards
 
 ![Elevated, filled and outlined cards with header, media, text and actions](docs/images/cards.png)
