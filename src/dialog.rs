@@ -225,6 +225,7 @@ pub struct MaterialDialog<'a, R = ()> {
 pub struct DialogAction<'a> {
     text: String,
     action_type: ActionType,
+    destructive: bool,
     action: Box<dyn FnOnce() + 'a>,
 }
 
@@ -443,6 +444,7 @@ impl<'a, R> MaterialDialog<'a, R> {
         self.actions.push(DialogAction {
             text: text.into(),
             action_type,
+            destructive: false,
             action: Box::new(action),
         });
         self
@@ -471,6 +473,27 @@ impl<'a, R> MaterialDialog<'a, R> {
         F: FnOnce() + 'a,
     {
         self.push_action(text, ActionType::Filled, action)
+    }
+
+    /// Add a destructive text action button, the confirm action of a
+    /// dialog that deletes or discards something. Material 3 sets it as a
+    /// text button whose label is in the `error` role. Like every action,
+    /// `action` runs on a click and the dialog closes.
+    pub fn destructive_action<F>(self, text: impl Into<String>, action: F) -> Self
+    where
+        F: FnOnce() + 'a,
+    {
+        self.text_action(text, action).destructive(true)
+    }
+
+    /// Marks the most recently added action as destructive (or not): its
+    /// label is painted in the `error` role, whatever its button style.
+    /// Does nothing before the first action is added.
+    pub fn destructive(mut self, destructive: bool) -> Self {
+        if let Some(last) = self.actions.last_mut() {
+            last.destructive = destructive;
+        }
+        self
     }
 
     /// Same as [`text_action`](Self::text_action).
@@ -684,6 +707,10 @@ impl<'a, R> MaterialDialog<'a, R> {
                                                 MaterialButton::filled(&action.text)
                                             }
                                         };
+                                        if action.destructive {
+                                            button =
+                                                button.text_color(theme.color(ColorRole::Error));
+                                        }
                                         if let Some([_, vertical]) = button_padding {
                                             button = button.min_size(Vec2::new(
                                                 0.0,
