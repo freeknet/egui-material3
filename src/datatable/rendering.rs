@@ -1107,10 +1107,23 @@ impl<'a> MaterialDataTable<'a> {
                                 ui.scope_builder(
                                     egui::UiBuilder::new().max_rect(edit_rect),
                                     |ui| {
-                                        ui.add(
+                                        // Keyed by table, row and cell so two
+                                        // tables on one screen do not clash.
+                                        let editor = ui.add(
                                             egui::TextEdit::singleline(edit_text)
+                                                .id_salt(table_id.with((
+                                                    "cell_edit",
+                                                    row_idx,
+                                                    cell_idx,
+                                                )))
                                                 .desired_width(column.width - 16.0),
                                         );
+                                        // Screen readers name the editor by
+                                        // its column and row.
+                                        let name = format!("{}, row {}", column.title, row_idx + 1);
+                                        ui.ctx().accesskit_node_builder(editor.id, |node| {
+                                            node.set_label(name);
+                                        });
                                     },
                                 );
                             }
