@@ -613,7 +613,13 @@ impl Widget for MaterialCard2<'_> {
                                 egui::Layout::right_to_left(egui::Align::Center)
                             };
                             ui.spacing_mut().item_spacing.x = ACTIONS_PADDING;
-                            ui.with_layout(layout, actions);
+                            // A row as tall as one control, like `ui.horizontal`:
+                            // `with_layout` would hand the row the whole height
+                            // left in the parent, and the centred buttons (and
+                            // the card) would stretch to fill it.
+                            let row =
+                                egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+                            ui.allocate_ui_with_layout(row, layout, actions);
                         });
                     }
                 });

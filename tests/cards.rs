@@ -416,6 +416,42 @@ fn height_follows_content() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn actions_do_not_stretch_the_card() -> TestResult {
+    let card = Cell::new(Rect::NOTHING);
+    let row = Cell::new(Rect::NOTHING);
+    let _harness = support::harness_for(light(), egui::vec2(400.0, 600.0), |ui| {
+        card.set(
+            ui.add(
+                MaterialCard2::filled()
+                    .header("Title", None::<String>)
+                    .actions(|ui| {
+                        row.set(ui.button("Open").rect);
+                    }),
+            )
+            .rect,
+        );
+    });
+    // Header (16 dp padding, 28 dp title line, 16 dp padding) plus the
+    // action row (8 dp padding around one button): far short of the
+    // 600 dp window.
+    assert!(
+        card.get().height() < 140.0,
+        "the action row sizes to its buttons, not the space left in the window: {}",
+        card.get().height()
+    );
+    assert!(
+        row.get().bottom() <= card.get().bottom(),
+        "the action button sits inside the card"
+    );
+    assert!(
+        card.get().bottom() - row.get().bottom() < 24.0,
+        "the action button sits at the card's bottom edge: {} below it",
+        card.get().bottom() - row.get().bottom()
+    );
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Snapshots
 
