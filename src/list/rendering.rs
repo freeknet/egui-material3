@@ -846,20 +846,20 @@ fn show_row<'a>(
             };
             let painter = ui.painter();
             painter.circle_filled(slot.center(), EXPAND_CONTAINER / 2.0, container);
-            painter.text(
-                slot.center(),
-                egui::Align2::CENTER_CENTER,
-                material_symbol_text(if is_open {
-                    "expand_less"
+            crate::glyphs::paint(
+                painter,
+                Rect::from_center_size(slot.center(), Vec2::splat(ICON_SIZE)),
+                if is_open {
+                    crate::glyphs::Glyph::ExpandLess
                 } else {
-                    "expand_more"
-                }),
-                egui::FontId::proportional(ICON_SIZE),
+                    crate::glyphs::Glyph::ExpandMore
+                },
                 if item.enabled {
                     theme.color(ColorRole::OnSurface)
                 } else {
                     colors.icon
                 },
+                false,
             );
             end_x -= EXPAND_CONTAINER + BETWEEN_SPACE;
         }

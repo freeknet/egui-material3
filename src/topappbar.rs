@@ -766,12 +766,11 @@ impl Widget for MaterialTopAppBar<'_> {
         }
         if overflow {
             let start = width - HORIZONTAL_PADDING - ACTION_TARGET;
-            let more = Icon::from("more_vert");
             let r = icon_action(
                 &mut bar_ui,
                 target_at(start),
                 id.with("overflow"),
-                &more,
+                crate::glyphs::Glyph::MoreVert,
                 "More options",
                 action_colors,
                 None,

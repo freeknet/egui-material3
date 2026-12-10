@@ -90,15 +90,16 @@ impl ActionColors {
 /// An icon action in the 48 dp `target`: a 40 dp circular state layer,
 /// the 24 dp icon, a focus ring, and an AccessKit button (or toggle, when
 /// `selected` is `Some`) named `label`.
-pub(crate) fn icon_action(
+pub(crate) fn icon_action<'a>(
     ui: &mut Ui,
     target: Rect,
     id: Id,
-    icon: &Icon,
+    icon: impl Into<crate::glyphs::Mark<'a>>,
     label: &str,
     colors: ActionColors,
     selected: Option<bool>,
 ) -> Response {
+    let icon = icon.into();
     let response = ui.interact(target, id, Sense::click());
     match selected {
         Some(selected) => crate::a11y::toggle(&response, Role::Button, true, label, selected),
@@ -126,13 +127,11 @@ pub(crate) fn icon_action(
         InteractionState::from_response(&response),
     );
     let icon_rect = Rect::from_center_size(target.center(), Vec2::splat(ICON_SIZE));
-    paint_icon(
-        painter,
-        icon_rect,
-        icon,
-        &symbol_options(&theme, icon),
-        content,
-    );
+    let options = match icon {
+        crate::glyphs::Mark::Icon(icon) => symbol_options(&theme, icon),
+        crate::glyphs::Mark::Glyph(_) => SymbolOptions::default(),
+    };
+    crate::glyphs::paint_mark(painter, icon_rect, icon, &options, content);
     if response.has_focus() {
         paint_focus_ring(
             painter,

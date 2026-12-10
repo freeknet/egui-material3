@@ -487,12 +487,6 @@ impl MaterialNotification {
                         notification_rect.max.x - padding - 24.0,
                         notification_rect.min.y + padding,
                     );
-                    let close_icon = material_symbol_text("close");
-                    let close_galley = ui.painter().layout_no_wrap(
-                        close_icon.to_string(),
-                        FontId::proportional(20.0),
-                        on_surface_variant,
-                    );
 
                     let close_rect = Rect::from_center_size(
                         pos2(close_button_pos.x + 12.0, close_button_pos.y + 12.0),
@@ -511,8 +505,13 @@ impl MaterialNotification {
                         );
                     }
 
-                    ui.painter()
-                        .galley(close_button_pos, close_galley, on_surface_variant);
+                    crate::glyphs::paint(
+                        ui.painter(),
+                        Rect::from_center_size(close_rect.center(), Vec2::splat(20.0)),
+                        crate::glyphs::Glyph::Close,
+                        on_surface_variant,
+                        false,
+                    );
 
                     if close_response.clicked() {
                         close_clicked = true;

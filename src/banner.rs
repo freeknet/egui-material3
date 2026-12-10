@@ -362,12 +362,12 @@ impl MaterialBanner {
                 InteractionState::from_response(&r),
             );
             paint_focus_ring_if_focused(&painter, &r, radius);
-            paint_icon(
+            crate::glyphs::paint(
                 &painter,
                 Rect::from_center_size(target.center(), Vec2::splat(ICON_SIZE)),
-                &Icon::from("close"),
-                &SymbolOptions::default(),
+                crate::glyphs::Glyph::Close,
                 content,
+                false,
             );
             dismissed = r.clicked();
             from_end += ACTION_HEIGHT + ACTION_GAP;

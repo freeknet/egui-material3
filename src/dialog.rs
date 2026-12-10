@@ -736,13 +736,12 @@ impl<'a, R> MaterialDialog<'a, R> {
                     ),
                     Vec2::splat(CLOSE_BUTTON_SIZE),
                 );
-                let button = crate::MaterialIconButton::standard(
-                    crate::material_symbol::material_symbol_text("close"),
-                )
-                .size(CLOSE_BUTTON_SIZE)
-                .label("Close")
-                .icon_color(theme.color(ColorRole::OnSurfaceVariant));
-                if ui.put(rect, button).clicked() {
+                let button = crate::MaterialIconButton::standard("")
+                    .size(CLOSE_BUTTON_SIZE)
+                    .label("Close");
+                let response = ui.put(rect, button);
+                paint_close_glyph(ui, &response, theme.color(ColorRole::OnSurfaceVariant));
+                if response.clicked() {
                     close_clicked = true;
                 }
             }
@@ -938,13 +937,12 @@ impl<'a> FullScreenDialog<'a> {
                         |ui| {
                             ui.set_min_height(FULL_SCREEN_HEADER_HEIGHT);
                             ui.add_space(4.0);
-                            let close = crate::MaterialIconButton::standard(
-                                crate::material_symbol::material_symbol_text("close"),
-                            )
-                            .size(CLOSE_BUTTON_SIZE)
-                            .label("Close")
-                            .icon_color(theme.color(ColorRole::OnSurface));
-                            close_clicked = ui.add(close).clicked();
+                            let close = crate::MaterialIconButton::standard("")
+                                .size(CLOSE_BUTTON_SIZE)
+                                .label("Close");
+                            let response = ui.add(close);
+                            paint_close_glyph(ui, &response, theme.color(ColorRole::OnSurface));
+                            close_clicked = response.clicked();
                             ui.add_space(4.0);
                             let style = TypeRole::TitleLarge.style();
                             ui.label(
@@ -1004,4 +1002,18 @@ impl<'a> FullScreenDialog<'a> {
             response: Some(surface_response),
         }
     }
+}
+
+/// Paints the close button's X over `response`, an icon button with no
+/// icon of its own: a path, so it shows without the Material Symbols font.
+fn paint_close_glyph(ui: &egui::Ui, response: &egui::Response, color: egui::Color32) {
+    /// `IconButtonTokens.IconSize` (standard icon button).
+    const ICON: f32 = 24.0;
+    crate::glyphs::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(response.rect.center(), Vec2::splat(ICON)),
+        crate::glyphs::Glyph::Close,
+        color,
+        false,
+    );
 }
