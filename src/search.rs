@@ -999,10 +999,15 @@ impl View<'_> {
                 0.0,
             ),
         };
-        let rows_height: f32 = self.suggestions.iter().map(row_height).sum::<f32>()
+        let bar_height = self.bar_rect.height();
+        let rows_height: f32 = self
+            .suggestions
+            .iter()
+            .map(|s| row_height(s, bar_height))
+            .sum::<f32>()
             + self.headings.len() as f32 * HEADING_HEIGHT
             + if self.suggestions.is_empty() && self.empty_text.is_some() {
-                ROW_ONE_LINE_HEIGHT
+                one_line_row_height(bar_height)
             } else {
                 0.0
             };
@@ -1231,7 +1236,10 @@ impl View<'_> {
         let theme = self.field.theme;
         let dir = theme.layout_direction;
         let ctx = ui.ctx().clone();
-        let size = Vec2::new(ui.available_width(), row_height(suggestion));
+        let size = Vec2::new(
+            ui.available_width(),
+            row_height(suggestion, self.bar_rect.height()),
+        );
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
         // Clickable but not focusable: the arrow keys reach the rows while
         // the text field keeps focus, so they are no Tab stops.
@@ -1336,7 +1344,10 @@ impl View<'_> {
     /// The line shown when there are no suggestions.
     fn empty_row(&self, ui: &mut Ui, text: &str) {
         let theme = self.field.theme;
-        let size = Vec2::new(ui.available_width(), ROW_ONE_LINE_HEIGHT);
+        let size = Vec2::new(
+            ui.available_width(),
+            one_line_row_height(self.bar_rect.height()),
+        );
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
         let response = ui.interact(rect, self.field.id.with("empty"), Sense::hover());
         crate::a11y::describe(&response, Role::Label, true, text, None);
@@ -1365,11 +1376,23 @@ impl View<'_> {
     }
 }
 
-fn row_height(suggestion: &Suggestion) -> f32 {
+/// A one-line row's height under a bar `bar_height` tall (see
+/// [`row_height`]).
+fn one_line_row_height(bar_height: f32) -> f32 {
+    bar_height.clamp(MIN_BAR_HEIGHT, ROW_ONE_LINE_HEIGHT)
+}
+
+/// A suggestion row's height under a bar `bar_height` tall: one line is
+/// 56 dp (`ListTokens.ItemOneLineContainerHeight`) under the default bar
+/// and as tall as a shorter one (to [`MIN_BAR_HEIGHT`]), so a dense bar
+/// opens dense rows; a row with supporting text is 16 dp taller, the
+/// difference between the one- and two-line list tokens.
+fn row_height(suggestion: &Suggestion, bar_height: f32) -> f32 {
+    let one_line = one_line_row_height(bar_height);
     if suggestion.supporting_text.is_some() {
-        ROW_TWO_LINE_HEIGHT
+        one_line + (ROW_TWO_LINE_HEIGHT - ROW_ONE_LINE_HEIGHT)
     } else {
-        ROW_ONE_LINE_HEIGHT
+        one_line
     }
 }
 
