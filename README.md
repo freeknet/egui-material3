@@ -1,45 +1,64 @@
-# egui-material3
+<h1 align="center">egui-material3</h1>
 
-[![crates.io](https://img.shields.io/crates/v/egui-material3.svg)](https://crates.io/crates/egui-material3)
-[![docs.rs](https://docs.rs/egui-material3/badge.svg)](https://docs.rs/egui-material3)
-[![license](https://img.shields.io/crates/l/egui-material3.svg)](#license)
+<p align="center">
+  <a href="https://crates.io/crates/egui-material3"><img src="https://img.shields.io/crates/v/egui-material3?style=for-the-badge" alt="Crates.io"></a>
+  <a href="https://docs.rs/egui-material3"><img src="https://img.shields.io/docsrs/egui-material3?style=for-the-badge" alt="docs.rs"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-blue?style=for-the-badge" alt="License: MIT or Apache-2.0"></a>
+  <a href="#branches-and-versions"><img src="https://img.shields.io/badge/egui-0.37-blueviolet?style=for-the-badge" alt="egui 0.37"></a>
+</p>
 
-[Material Design 3](https://m3.material.io/) components for [egui](https://github.com/emilk/egui) 0.37:
-buttons, chips, text fields, cards, lists, data tables, dialogs, navigation and more.
-Every component takes its colors from a Material theme, so the whole UI follows light/dark
-mode and any theme you export from the
-[Material Theme Builder](https://material-foundation.github.io/material-theme-builder/).
-Token values (colour roles, type scale, shapes, elevation, state layers, motion and component
-sizes) come from the Jetpack Compose `material3` token files.
+**[Material Design 3](https://m3.material.io/) components and theming for [egui](https://github.com/emilk/egui), in pure Rust.**
+
+Every component takes its colours from a Material theme, so the whole UI follows light and dark
+mode, contrast levels and any theme you export from the
+[Material Theme Builder](https://material-foundation.github.io/material-theme-builder/). Token
+values (colour roles, type scale, shapes, elevation, state layers, motion and component sizes)
+come from the Jetpack Compose `material3` token files.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
   <img src="docs/images/hero-light.png" alt="A project dashboard built with egui-material3: top app bar, navigation drawer, filter chips, cards, switches, a data table and an extended FAB">
 </picture>
 
-- **Material 3 components**: the standard set (buttons, chips, selection controls, text
-  fields, menus, dialogs, sheets, snackbars, lists, cards, navigation, app bars, pickers,
-  progress) plus data table, tree view, timeline, image list, carousel and an optional
-  spreadsheet. See the [component list](#full-component-list).
-- **Per-context themes**: each egui context holds its own `MaterialTheme` (light or dark,
-  Normal, Medium or High contrast), from Compose's baseline scheme or a Material Theme
-  Builder export, and you can switch it at runtime.
-- **Builder API**: components implement `egui::Widget`, so they work with `ui.add(...)`
-  like any built-in widget.
-- **Depends only on `egui`**: no `eframe` requirement, so it fits any egui integration.
-- **Accessible and desktop-friendly**: AccessKit roles and states, keyboard focus with the
-  Material focus ring, right-to-left layouts, dense controls and virtualised lists.
+<table>
+<tr><td><b>Full M3 component set</b></td><td>Buttons, FABs, chips, badges, cards, carousels, text and number fields, selects, search, menus, dialogs, sheets, snackbars, tooltips, banners, lists, navigation bar, rail, drawer and tabs, app bars and toolbars, sliders, progress and loading indicators, date and time pickers, data table, tree view, timeline and more. See the <a href="#full-component-list">component list</a>.</td></tr>
+<tr><td><b>Per-context themes</b></td><td>Each egui context holds its own <code>MaterialTheme</code>: light or dark, Normal, Medium or High contrast, from Compose's baseline scheme, a Theme Builder export or a seed colour (a port of Material Color Utilities). Switch at runtime, or follow the OS with the <code>system-theme</code> feature.</td></tr>
+<tr><td><b>Motion</b></td><td>State layers fade, presses ripple, elevation and colour changes animate, menus and dialogs enter and leave, all on Compose's durations, easings and springs, with a per-context reduced-motion switch.</td></tr>
+<tr><td><b>Desktop-ready</b></td><td>A theme-wide density and type scale, dense controls down to 24 dp, and virtualised lists and grids for long collections.</td></tr>
+<tr><td><b>Accessible</b></td><td>AccessKit roles, names and states, keyboard focus with the Material focus ring, one Tab stop per composite widget with arrow keys inside, and right-to-left layouts.</td></tr>
+<tr><td><b>Builder API, plain egui</b></td><td>Components implement <code>egui::Widget</code>, so they work with <code>ui.add(..)</code> like built-in widgets. The library depends on egui alone, so it fits any egui integration.</td></tr>
+<tr><td><b>Nothing on by default</b></td><td>SVG icons, OS theme detection, online images and the spreadsheet are opt-in features, so a minimal app pulls in only egui and serde.</td></tr>
+</table>
 
 ## Contents
 
+- [Branches and versions](#branches-and-versions)
 - [Installation](#installation)
 - [Quick start](#quick-start)
 - [Theming](#theming)
 - [Icons](#icons)
+- [Density and type scale](#density-and-type-scale)
+- [Motion and accessibility](#motion-and-accessibility)
 - [Components](#components)
-- [Optional features](#optional-features)
+- [Features](#features)
 - [Examples](#examples)
 - [Contributing](#contributing)
+
+## Branches and versions
+
+The crate's version tracks egui, so pick the branch for your egui version:
+
+| Branch | egui version | Status |
+|--------|--------------|--------|
+| `main` | 0.38 | active development |
+| `0.37` | 0.37 | maintenance |
+| `0.33` | 0.33 | legacy |
+
+```toml
+egui-material3 = "0.38"   # egui 0.38: main branch
+egui-material3 = "0.37"   # egui 0.37
+egui-material3 = "0.33"   # egui 0.33
+```
 
 ## Installation
 
@@ -47,12 +66,24 @@ sizes) come from the Jetpack Compose `material3` token files.
 cargo add egui-material3
 ```
 
-The crate targets egui `0.37`. No feature is on by default; see
-[Optional features](#optional-features).
+No feature is on by default; see [Features](#features). Some common sets:
+
+```sh
+# SVG icons and OS dark-mode detection
+cargo add egui-material3 --features "svg,system-theme"
+
+# Online images and the SQLite spreadsheet as well
+cargo add egui-material3 --features "svg,system-theme,ondemand,spreadsheet"
+```
+
+### Running the examples
+
+On this branch eframe is a dev-dependency, so the examples need no feature; see
+[Examples](#examples). The library itself depends on egui alone and does not pick a renderer.
 
 ## Quick start
 
-```rust,no_run
+```rust,ignore
 use eframe::egui;
 use egui_material3::{
     fonts,
@@ -62,7 +93,7 @@ use egui_material3::{
 
 fn main() -> eframe::Result {
     eframe::run_native(
-        "My app",
+        "egui-material3 quick start",
         eframe::NativeOptions::default(),
         Box::new(|cc| {
             // Roboto at the type scale's weights, Material Symbols (used by icon
@@ -119,14 +150,15 @@ impl eframe::App for App {
 }
 ```
 
-The same program lives in [`examples/quickstart.rs`](examples/quickstart.rs):
+The same program is [`examples/quickstart.rs`](examples/quickstart.rs):
 
 ```sh
 cargo run --example quickstart
 ```
 
-`fonts::install` registers the Material Symbols and Roboto fonts that ship with the crate, so
-there is nothing to copy into your project.
+`fonts::install` registers the Roboto and Material Symbols fonts that ship with the crate, so
+there is nothing to copy into your project. `fonts::install_outlined` registers only the
+Outlined symbols, for a smaller binary.
 
 ## Theming
 
@@ -134,8 +166,8 @@ there is nothing to copy into your project.
 
 A theme is the JSON file the
 [Material Theme Builder](https://material-foundation.github.io/material-theme-builder/) exports
-(*Export → JSON*). It holds light, dark and medium/high-contrast schemes generated from one
-seed color. The repository includes seven of them in [`resources/`](resources/).
+(*Export → JSON*). It holds light, dark and medium- and high-contrast schemes generated from one
+seed colour. The repository includes several in [`resources/`](resources/).
 
 `MaterialTheme::set` gives one egui context's widgets their colours, and other contexts are not
 affected. `apply_theme_context` also maps the scheme onto egui's own visuals (panels, windows,
@@ -164,7 +196,7 @@ fn theming(ctx: &egui::Context, json: &str) -> Result<(), String> {
 }
 ```
 
-To use a theme color in your own painting, look it up by its Material role:
+To use a theme colour in your own painting, look it up by its Material role:
 
 ```rust
 use egui_material3::{ColorRole, MaterialTheme};
@@ -205,42 +237,53 @@ fn icons(ui: &mut egui::Ui) {
 ```
 
 To paint an icon yourself, use `paint_icon`, or get a glyph with
-`material_symbol::material_symbol_text("edit")`.
+`material_symbol::material_symbol_text("edit")`. Rounded and Sharp symbols are behind the
+`symbols_rounded` and `symbols_sharp` features.
 
-### Density and type scale
+## Density and type scale
 
-A dense desktop app does not have to pass `.density()`, `.dense()` or
-`.small()` to every widget. Set them once on the theme:
+A dense desktop app does not have to pass `.density()`, `.dense()` or `.small()` to every
+widget. Set them once on the theme:
 
-```rust,ignore
+```rust
 use egui_material3::{Density, MaterialTheme};
 
-MaterialTheme::set(
-    ctx,
-    MaterialTheme::baseline(false)
-        .with_density(Density::new(-3)) // -5..=0, default 0
-        .with_type_scale(0.875),        // 0.75..=1.25, default 1.0
-);
+fn dense_theme(ctx: &egui::Context) {
+    MaterialTheme::set(
+        ctx,
+        MaterialTheme::baseline(false)
+            .with_density(Density::new(-3)) // -5..=0, default 0
+            .with_type_scale(0.875), // 0.75..=1.25, default 1.0
+    );
+}
 ```
 
-`Density` follows Compose's `VisualDensity`: each step below zero takes
-4 dp off a control's container height, to 24 dp, and below zero the 48 dp
-minimum touch target is off. Text fields, number fields and selects keep
-their own 8 dp-per-step table (56, 48, 40, 32 dp, then 28 and 24 dp at -4
-and -5); switches go dense at -2; checkbox and radio state layers shrink
-from 40 dp to 24 dp. Covered: buttons, icon buttons, text, number and
-select fields, segmented buttons, switches, checkboxes, radios, chips,
-tabs, list rows, menu items and navigation rail items. A widget's own
-explicit setting (`.density(..)`, `.dense(..)`, `.compact(..)`, `.small()`,
-`.size(..)`, `.height(..)`) always wins; the theme applies only to what the
-caller left unset.
+`Density` follows Compose's `VisualDensity`: each step below zero takes 4 dp off a control's
+container height, to 24 dp, and below zero the 48 dp minimum touch target is off. Text fields,
+number fields and selects keep their own 8 dp-per-step table (56, 48, 40, 32 dp, then 28 and
+24 dp at -4 and -5); switches go dense at -2; checkbox and radio state layers shrink from 40 dp
+to 24 dp. Covered: buttons, icon buttons, text, number and select fields, segmented buttons,
+switches, checkboxes, radios, chips, tabs, list rows, menu items and navigation rail items. A
+widget's own explicit setting (`.density(..)`, `.dense(..)`, `.compact(..)`, `.small()`,
+`.size(..)`, `.height(..)`) always wins; the theme applies only to what the caller left unset.
 
-`type_scale` multiplies every type-scale size and line height, in
-`TypeStyle::font_id`, `text_format` and `layout_job` and in the egui text
-styles. Custom widgets that need the numbers read `TypeStyle::scaled(ctx)`.
-Density 0 and scale 1.0, the defaults, change nothing.
-`theme::apply_theme_context` keeps the density and scale already set on the
-context.
+`type_scale` multiplies every type-scale size and line height, in `TypeStyle::font_id`,
+`text_format` and `layout_job` and in the egui text styles. Custom widgets that need the numbers
+read `TypeStyle::scaled(ctx)`. Density 0 and scale 1.0, the defaults, change nothing.
+`theme::apply_theme_context` keeps the density and scale already set on the context.
+
+## Motion and accessibility
+
+State layers, ripples, elevation, colour springs and the enter and exit transitions of menus,
+tooltips, dialogs, sheets and the search view use Compose's motion tokens. An app that respects
+a user's reduced-motion preference calls `MaterialTheme::set_reduce_motion(ctx, true)`, and every
+animation then jumps to its end state.
+
+Components publish AccessKit roles, names and states, so screen readers can read them, and show
+the Material focus ring under keyboard focus. Composite widgets (tabs, navigation bars and rails,
+chip sets, lists, carousels, toolbars, tree views, data tables, pickers) take one Tab stop, and
+the arrow keys move inside them. Menus, dialogs and sheets opened from the keyboard focus their
+first item and give focus back when they close.
 
 ## Components
 
@@ -477,7 +520,7 @@ Also: `MaterialSnackbar` and `SnackbarHost`, `MaterialNotification`, `MaterialBa
 use egui_material3::dialog;
 
 fn confirm(ctx: &egui::Context, open: &mut bool) {
-    dialog(egui::Id::new("delete_dialog"), "Delete 3 files?", open)
+    dialog(egui::Id::unique("delete_dialog"), "Delete 3 files?", open)
         .icon("delete")
         .content(|ui, _| {
             ui.label("These files will be moved to the trash.");
@@ -558,25 +601,25 @@ Each component's builder methods are documented on [docs.rs](https://docs.rs/egu
 [`egui_material3::mvvm`](https://docs.rs/egui-material3/latest/egui_material3/mvvm/) adds
 optional reactive state helpers (`ValState`, `RefState`, `ViewModel`).
 
-## Optional features
+## Features
 
 No feature is on by default.
 
-| Feature | Adds |
-| --- | --- |
-| `svg` | SVG icons rasterised with resvg (`Icon::Svg`, `MaterialIconButton::svg`, `MaterialFab::svg_data`). Without it an SVG icon paints nothing. |
-| `system-theme` | `ThemeMode::Auto` follows the OS light/dark setting. Without it, Auto means light. |
-| `symbols_rounded`, `symbols_sharp` | Material Symbols Rounded and Sharp besides Outlined. |
-| `ondemand` | Loading `MaterialImageList` items from URLs (with an on-disk cache), and downloading Google Fonts named in `setup_google_fonts`. |
-| `spreadsheet` | `MaterialSpreadsheet`: an editable grid backed by SQLite with CSV and Excel import/export. |
-| `svg_solar` | ~1,200 Solar icons as embedded SVG (~5 MB). |
-| `svg_noto` | ~3,600 Noto emoji as embedded SVG (~36 MB). |
-| `svg_twemoji` | ~3,700 Twemoji emoji as embedded SVG (~17 MB). |
+| Feature | What it adds |
+|---------|--------------|
+| `svg` | SVG icons rasterised with resvg (`Icon::Svg`, `MaterialIconButton::svg`, `MaterialFab::svg_data`, `image_utils::svg_to_png_bytes`). Without it an SVG icon paints nothing. |
+| `system-theme` | `detect_os_theme()` and `ThemeMode::Auto` follow the OS light or dark setting through the `dark-light` crate. Without it, Auto means light. |
+| `symbols_rounded`, `symbols_sharp` | Material Symbols Rounded and Sharp besides Outlined (about 2 MB per style). |
+| `ondemand` | `MaterialImageList` items loaded from URLs (with an on-disk cache), and the Google Fonts downloads in `setup_google_fonts`. |
+| `spreadsheet` | `MaterialSpreadsheet`: an editable grid backed by SQLite, with CSV and Excel import and export. |
+| `svg_solar` | About 1,200 Solar icons as embedded SVG (about 5 MB; turns on `svg`). |
+| `svg_noto` | About 3,600 Noto emoji as embedded SVG (about 36 MB; turns on `svg`). |
+| `svg_twemoji` | About 3,700 Twemoji as embedded SVG (about 17 MB; turns on `svg`). |
 | `svg_emoji` | All three SVG sets, and the `svg_emoji` module that exposes them. |
 
-```sh
-cargo add egui-material3 --features ondemand,spreadsheet
-```
+The build never touches the network by default. When an SVG set's files are missing from
+`resources/`, set `EGUI_MATERIAL3_DOWNLOAD_SVG=1` to let `build.rs` fetch them from this
+repository.
 
 Image lists accept local paths, URLs (with `ondemand`) or raw bytes:
 
@@ -604,12 +647,10 @@ let grin = NOTO_EMOJIS.get("emoji_u1f600");
 let grin = TWEMOJI.get("1f600");
 ```
 
-The SVG sets are downloaded during the build when you depend on the crates.io release.
-
 ## Examples
 
 | Command | What it shows |
-| --- | --- |
+|---------|---------------|
 | `cargo run --example quickstart` | The quick start above. |
 | `cargo run --example stories --features spreadsheet,svg,system-theme` | Interactive gallery: one window per component with live controls, plus a theme editor. |
 | `cargo run --example widget_gallery_example` | The components on one page, with theme mode and contrast switches. |
@@ -621,22 +662,41 @@ The SVG sets are downloaded during the build when you depend on the crates.io re
 | `cd examples/ondemand && cargo run` | Image lists loading from URLs. |
 | `cd examples/package && cargo run` | A standalone app with its own bundled font and theme. |
 
+## Documentation
+
+- [API docs on docs.rs](https://docs.rs/egui-material3)
+- [Material Design 3 guidelines](https://m3.material.io/)
+- [Examples](examples/)
+- [Changelog](CHANGELOG.md), [Troubleshooting](TROUBLESHOOT.md), [Security](SECURITY.md), [Credits](CREDITS.md)
+
 ## Contributing
 
-Issues and pull requests are welcome at
-[github.com/nikescar/egui-material3](https://github.com/nikescar/egui-material3/issues).
-If you change how a component looks, run `cargo run --example screenshots` and commit the
-updated images with your change. The snippets above are compiled as doctests, so
-`cargo test --doc` fails when one stops matching the API.
+Issues and pull requests are welcome. Check the
+[open issues](https://github.com/nikescar/egui-material3/issues), or open one before starting a
+large change.
 
-See also [CHANGELOG.md](CHANGELOG.md), [TROUBLESHOOT.md](TROUBLESHOOT.md) and
-[CREDITS.md](CREDITS.md).
+```sh
+cargo clippy --all-targets --features ondemand,spreadsheet,svg,system-theme -- -D warnings
+cargo test --features ondemand,spreadsheet,svg,system-theme --lib --tests --examples
+cargo test --features ondemand,spreadsheet,svg,system-theme --doc   # the README's snippets
+cargo run --example stories --features spreadsheet,svg,system-theme  # smoke-test the UI
+```
+
+The Rust snippets in this README compile as doctests, so `cargo test --doc` fails when one stops
+matching the API. If you change how a component looks, run `cargo run --example screenshots` and commit
+the updated images with your change.
+
+## Contributors
+
+<a href="https://github.com/nikescar/egui-material3/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=nikescar/egui-material3" alt="Contributors" />
+</a>
 
 ## License
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-Apache-2.0](LICENSE-Apache-2.0))
-- MIT license ([LICENSE-MIT](LICENSE-MIT))
+- Apache License, Version 2.0 ([LICENSE-Apache-2.0](LICENSE-Apache-2.0) or <http://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
 
 at your option.
