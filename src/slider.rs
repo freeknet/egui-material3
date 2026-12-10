@@ -1161,10 +1161,13 @@ impl Widget for MaterialSlider<'_> {
             }
         }
         let handle_rect = paint_handle(ui, &track, handle, self.thumb_shape, palette.handle);
+        // The desktop ring goes round the whole control, track and value,
+        // as a field's goes round the field: the handle alone is a 4 dp
+        // sliver whose ring would read as a second handle.
         crate::paint::paint_field_focus_ring(
             ui.painter(),
-            handle_rect,
-            CornerRadius::same(u8::MAX),
+            rect,
+            CornerRadius::same(crate::paint::FIELD_FOCUS_RING_RADIUS),
             response.has_focus(),
         );
 
