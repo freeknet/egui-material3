@@ -331,6 +331,7 @@ pub struct MaterialSearch<'a> {
     clear_button: bool,
     width: Option<f32>,
     height: f32,
+    icon_size: Option<f32>,
     trailing_content: Option<TrailingContent<'a>>,
 }
 
@@ -351,6 +352,7 @@ impl<'a> MaterialSearch<'a> {
             clear_button: true,
             width: None,
             height: BAR_HEIGHT,
+            icon_size: None,
             trailing_content: None,
         }
     }
@@ -463,6 +465,17 @@ impl<'a> MaterialSearch<'a> {
         self
     }
 
+    /// The size of the bar's, the view's and the suggestions' icons in
+    /// points, overriding the theme density's
+    /// ([`Density::icon_size`](crate::Density::icon_size): 24 dp, the
+    /// `SearchBarTokens.IconSize`, at the default density, 20 dp from `-1`
+    /// to `-3`, 18 dp at `-4` and `-5`). Each icon keeps its 24 dp slot and
+    /// target; only the glyph changes size. Non-finite values are ignored.
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = size.is_finite().then(|| size.max(0.0));
+        self
+    }
+
     /// Small content drawn at the end of the collapsed bar, before any
     /// trailing actions, such as a keyboard-shortcut chip. `add` gets a
     /// right-to-left `Ui` as tall as the bar (vertically centred) and at
@@ -501,6 +514,7 @@ impl<'a> MaterialSearch<'a> {
             clear_button,
             width,
             height,
+            icon_size,
             trailing_content,
         } = self;
         let headings = shown_headings(&headings, suggestions.len());
@@ -554,6 +568,7 @@ impl<'a> MaterialSearch<'a> {
             text_id,
             placeholder: &placeholder,
             theme: &theme,
+            icon_size: icon_size.unwrap_or_else(|| MaterialTheme::density_of(&ctx).icon_size()),
         };
 
         let mut collapse = false;
@@ -763,6 +778,7 @@ fn icon_button<'a>(
     target: Rect,
     id: Id,
     icon: impl Into<crate::glyphs::Mark<'a>>,
+    icon_size: f32,
     label: &str,
     tint: Color32,
 ) -> Response {
@@ -781,7 +797,7 @@ fn icon_button<'a>(
         tint,
         InteractionState::from_response(&response),
     );
-    let icon_rect = Rect::from_center_size(target.center(), Vec2::splat(ICON_SIZE));
+    let icon_rect = Rect::from_center_size(target.center(), Vec2::splat(icon_size));
     crate::glyphs::paint_mark(
         painter,
         icon_rect,
@@ -802,6 +818,8 @@ struct Field<'t> {
     text_id: Id,
     placeholder: &'t str,
     theme: &'t MaterialTheme,
+    /// The glyph size of every icon, centred in its 24 dp slot.
+    icon_size: f32,
 }
 
 struct BarResult {
@@ -875,7 +893,7 @@ impl Field<'_> {
             let leading = icon_target(rect, EDGE_SPACE, false, dir);
             paint_icon(
                 painter,
-                Rect::from_center_size(leading.center(), Vec2::splat(ICON_SIZE)),
+                Rect::from_center_size(leading.center(), Vec2::splat(self.icon_size)),
                 leading_icon,
                 &SymbolOptions::default(),
                 // `SearchBarTokens.LeadingIconColor`.
@@ -943,6 +961,7 @@ impl Field<'_> {
                 target,
                 self.id.with(("trailing", i)),
                 &action.icon,
+                self.icon_size,
                 &action.label,
                 // `SearchBarTokens.TrailingIconColor`.
                 self.theme.color(ColorRole::OnSurfaceVariant),
@@ -1107,6 +1126,7 @@ impl View<'_> {
             icon_target(header, EDGE_SPACE, false, dir),
             back_id,
             crate::glyphs::Glyph::ArrowBack,
+            self.field.icon_size,
             "Back",
             theme.color(ColorRole::OnSurface),
         );
@@ -1129,6 +1149,7 @@ impl View<'_> {
                 icon_target(header, trailing_offset(slot), true, dir),
                 clear_id,
                 crate::glyphs::Glyph::Close,
+                self.field.icon_size,
                 "Clear search",
                 // `SearchViewTokens.HeaderTrailingIconColor`.
                 theme.color(ColorRole::OnSurfaceVariant),
@@ -1279,7 +1300,8 @@ impl View<'_> {
         let mut text_start = ROW_EDGE_SPACE;
         if let Some(icon) = &suggestion.icon {
             let slot = from_start(rect, ROW_EDGE_SPACE, ICON_SIZE, dir);
-            let icon_rect = Rect::from_center_size(slot.center(), Vec2::splat(ICON_SIZE));
+            let icon_rect =
+                Rect::from_center_size(slot.center(), Vec2::splat(self.field.icon_size));
             // `ListTokens.ItemLeadingIconColor`.
             let tint = theme.color(ColorRole::OnSurfaceVariant);
             paint_icon(painter, icon_rect, icon, &SymbolOptions::default(), tint);
