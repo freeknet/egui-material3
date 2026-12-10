@@ -1161,6 +1161,12 @@ impl Widget for MaterialSlider<'_> {
             }
         }
         let handle_rect = paint_handle(ui, &track, handle, self.thumb_shape, palette.handle);
+        crate::paint::paint_field_focus_ring(
+            ui.painter(),
+            handle_rect,
+            CornerRadius::same(u8::MAX),
+            response.has_focus(),
+        );
 
         let shown = self.show_value_indicator
             && self.enabled

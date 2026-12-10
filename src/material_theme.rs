@@ -51,6 +51,14 @@ pub struct MaterialTheme {
     /// Material scale). Set it with [`MaterialTheme::with_type_scale`], which
     /// clamps it to [`MIN_TYPE_SCALE`]..=[`MAX_TYPE_SCALE`].
     pub type_scale: f32,
+    /// Whether text fields, selects, number fields and sliders draw the
+    /// focus ring ([`paint_focus_ring`](crate::paint::paint_focus_ring)) when
+    /// they have keyboard focus, as buttons and the other controls do.
+    /// Compose shows their focus only by a thicker indicator or a narrower
+    /// handle, which is easy to lose on a desktop form driven from the
+    /// keyboard. Off by default; set it with
+    /// [`MaterialTheme::with_focus_rings`].
+    pub focus_rings: bool,
 }
 
 /// The smallest [`MaterialTheme::type_scale`].
@@ -180,7 +188,15 @@ impl MaterialTheme {
             layout_direction: LayoutDirection::default(),
             density: Density::DEFAULT,
             type_scale: 1.0,
+            focus_rings: false,
         }
+    }
+
+    /// This theme with [`focus_rings`](Self::focus_rings) on or off.
+    #[must_use]
+    pub fn with_focus_rings(mut self, on: bool) -> Self {
+        self.focus_rings = on;
+        self
     }
 
     /// This theme with `density` as the density of every widget whose
