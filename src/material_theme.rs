@@ -83,6 +83,16 @@ impl Density {
     pub const MIN_CONTROL_HEIGHT: f32 = 24.0;
     /// The size change per step, in dp.
     pub const STEP: f32 = 4.0;
+    /// The icon size at the default density: `ListTokens.ItemLeadingIconSize`
+    /// (also `SearchBarTokens.IconSize` and the text fields'
+    /// `LeadingIconSize`), 24 dp.
+    pub const ICON_SIZE: f32 = 24.0;
+    /// The icon size from `-1` to `-3`: `IconButtonXSmallTokens.IconSize`
+    /// (an Expressive token), 20 dp.
+    pub const DENSE_ICON_SIZE: f32 = 20.0;
+    /// The icon size at the desktop densities `-4` and `-5`, 18 dp: not a
+    /// token (Compose has no density below its 20 dp icons).
+    pub const DESKTOP_ICON_SIZE: f32 = 18.0;
 
     /// A density of `steps`, clamped to `-5..=0`.
     pub const fn new(steps: i8) -> Self {
@@ -103,6 +113,20 @@ impl Density {
     /// The size change in dp: `4 * steps`, zero or negative.
     pub fn offset(self) -> f32 {
         Self::STEP * f32::from(self.0)
+    }
+
+    /// The size of a widget's leading and trailing icons at this density:
+    /// [`ICON_SIZE`](Self::ICON_SIZE) (24 dp) at `0`,
+    /// [`DENSE_ICON_SIZE`](Self::DENSE_ICON_SIZE) (20 dp) from `-1` to `-3`
+    /// and [`DESKTOP_ICON_SIZE`](Self::DESKTOP_ICON_SIZE) (18 dp) at `-4`
+    /// and `-5`. The type scale does not change it: density is the layout
+    /// setting. A size set on the widget itself wins over this one.
+    pub fn icon_size(self) -> f32 {
+        match self.0 {
+            0.. => Self::ICON_SIZE,
+            -3..=-1 => Self::DENSE_ICON_SIZE,
+            _ => Self::DESKTOP_ICON_SIZE,
+        }
     }
 
     /// `base` shrunk by this density, never below `floor` (and never

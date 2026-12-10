@@ -103,6 +103,7 @@ pub struct MaterialSelect<'a> {
     border_radius: Option<f32>,
     menu_alignment: MenuAlignment,
     compact: Option<bool>,
+    icon_size: Option<f32>,
     fill_width: bool,
     inline_descriptions: bool,
     id_salt: Option<egui::IdSalt>,
@@ -288,6 +289,7 @@ impl<'a> MaterialSelect<'a> {
             border_radius: None,
             menu_alignment: MenuAlignment::default(),
             compact: None,
+            icon_size: None,
             fill_width: false,
             inline_descriptions: false,
             id_salt: None,
@@ -451,6 +453,16 @@ impl<'a> MaterialSelect<'a> {
         self
     }
 
+    /// The size of the leading and trailing icons (the drop-down arrow
+    /// included) in points, overriding the density's
+    /// ([`Density::icon_size`](crate::Density::icon_size): 24 dp at the
+    /// default density, 20 dp from `-1` to `-3` and when compact, 18 dp at
+    /// `-4` and `-5`). Non-finite values are ignored.
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = size.is_finite().then(|| size.max(0.0));
+        self
+    }
+
     /// Derive the select's ids from `salt` instead of its position in the
     /// layout.
     pub fn id_salt(mut self, salt: impl egui::AsIdSalt) -> Self {
@@ -546,11 +558,23 @@ impl Widget for MaterialSelect<'_> {
         } else {
             self.width.unwrap_or_else(|| ui.available_width())
         };
+        // A compact field is as tall as one at density -3, and gets its
+        // icons.
+        let density = match self.compact {
+            Some(true) => -3,
+            Some(false) => 0,
+            None => MaterialTheme::resolve_density(&ctx, None),
+        };
         let height = match self.compact {
             Some(true) => 32.0,
             Some(false) => 56.0,
-            None => container_height_for_density(MaterialTheme::resolve_density(&ctx, None)),
+            None => container_height_for_density(density),
         };
+        let icon_size = self
+            .icon_size
+            .unwrap_or_else(|| crate::input::icon_size_for(density, height));
+        // 52 dp beside a 24 dp icon; less beside a smaller one.
+        let text_padding_with_icon = TEXT_PADDING_WITH_ICON - (ICON_SIZE - icon_size);
         let dense = height < 56.0;
         let row_height = menu_row_height(height);
         let body_line_height = body.scaled(&ctx).line_height;
@@ -741,11 +765,11 @@ impl Widget for MaterialSelect<'_> {
             },
         );
         let text_start = if self.leading_icon.is_some() {
-            TEXT_PADDING_WITH_ICON
+            text_padding_with_icon
         } else {
             HORIZONTAL_PADDING
         };
-        let text_end = TEXT_PADDING_WITH_ICON;
+        let text_end = text_padding_with_icon;
         let container_slot = ui.painter().add(egui::Shape::Noop);
         let has_label = self.label.is_some() && !dense;
         let input_top = if variant == InputVariant::Filled && has_label {
@@ -869,13 +893,13 @@ impl Widget for MaterialSelect<'_> {
         }
         if let Some(icon) = &self.leading_icon {
             let center = Pos2::new(
-                rect.left() + ICON_PADDING + ICON_SIZE / 2.0,
+                rect.left() + ICON_PADDING + icon_size / 2.0,
                 rect.center().y,
             );
-            paint_icon(&painter, center, icon, colors.leading_icon);
+            paint_icon(&painter, center, icon, icon_size, colors.leading_icon);
         }
         let trailing_center = Pos2::new(
-            rect.right() - ICON_PADDING - ICON_SIZE / 2.0,
+            rect.right() - ICON_PADDING - icon_size / 2.0,
             rect.center().y,
         );
         // In filter mode the arrow is the way to open the full list.
@@ -896,7 +920,13 @@ impl Widget for MaterialSelect<'_> {
             }
         }
         match &self.trailing_icon {
-            Some(icon) => paint_icon(&painter, trailing_center, icon, colors.trailing_icon),
+            Some(icon) => paint_icon(
+                &painter,
+                trailing_center,
+                icon,
+                icon_size,
+                colors.trailing_icon,
+            ),
             None => {
                 let turn = crate::tokens::motion::animate_bool_with_time(
                     &ctx,
@@ -904,7 +934,13 @@ impl Widget for MaterialSelect<'_> {
                     state.open,
                     crate::input::LABEL_ANIMATION_SECONDS,
                 );
-                paint_drop_down_arrow(&painter, trailing_center, turn, colors.trailing_icon);
+                paint_drop_down_arrow(
+                    &painter,
+                    trailing_center,
+                    icon_size,
+                    turn,
+                    colors.trailing_icon,
+                );
             }
         }
         if let Some(text) = supporting {
@@ -1212,10 +1248,21 @@ impl MenuLayout {
 
 /// Paints the Material `arrow_drop_down` glyph (a 10 x 5 dp triangle in a
 /// 24 dp box) centred on `center`, turned `turn` of a half turn.
-fn paint_drop_down_arrow(painter: &egui::Painter, center: Pos2, turn: f32, color: Color32) {
+fn paint_drop_down_arrow(
+    painter: &egui::Painter,
+    center: Pos2,
+    size: f32,
+    turn: f32,
+    color: Color32,
+) {
     let angle = std::f32::consts::PI * turn;
     let (sin, cos) = angle.sin_cos();
-    let rotate = |v: Vec2| center + Vec2::new(v.x * cos - v.y * sin, v.x * sin + v.y * cos);
+    // The 10 x 5 dp triangle of a 24 dp `arrow_drop_down`, scaled to `size`.
+    let scale = size / 24.0;
+    let rotate = |v: Vec2| {
+        let v = v * scale;
+        center + Vec2::new(v.x * cos - v.y * sin, v.x * sin + v.y * cos)
+    };
     let points = vec![
         rotate(Vec2::new(-5.0, -2.5)),
         rotate(Vec2::new(5.0, -2.5)),
@@ -1329,6 +1376,8 @@ impl<'a, T: PartialEq + Clone> MaterialValueSelect<'a, T> {
         fill_width(fill: bool) => fill_width;
         /// Compact (36 dp) or standard height.
         compact(compact: bool) => compact;
+        /// The size of the leading and trailing icons.
+        icon_size(size: f32) => icon_size;
         /// Error text under the field (also marks it as an error).
         error_text(text: impl Into<String> + 'a) => error_text;
         /// Helper text under the field.

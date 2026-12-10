@@ -561,8 +561,8 @@ fn field_icons_take_app_font_glyphs_and_shrink_in_dense_fields() -> TestResult {
             "{glyph} is drawn in the app's icon family"
         );
         assert_eq!(
-            font.size, 20.0,
-            "{glyph} shrinks to 20 dp in a 28 dp field (4 dp above and below)"
+            font.size, 18.0,
+            "{glyph} is 18 dp at density -4 (Density::icon_size)"
         );
     }
     Ok(())

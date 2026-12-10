@@ -36,7 +36,7 @@ use crate::paint::paint_state_layer_with_ripple;
 use crate::tokens::motion::DURATION_SHORT3;
 use crate::tokens::state::DISABLED_CONTENT_OPACITY;
 use crate::tokens::{ColorRole, CubicBezier, InteractionState, LayoutDirection, TypeRole};
-use crate::MaterialTheme;
+use crate::{Density, MaterialTheme};
 use egui::epaint::PathShape;
 use egui::{
     self, Align2, Color32, FontId, Id, Pos2, Rect, Response, RichText, Sense, Stroke, TextBuffer,
@@ -87,10 +87,11 @@ pub const MIN_DESKTOP_DENSITY: i8 = -5;
 pub const DESKTOP_DENSITY_28: f32 = 28.0;
 /// The container height at density `-5`: a desktop value, not a token.
 pub const DESKTOP_DENSITY_24: f32 = 24.0;
-/// The space a dense field's icon leaves above and below it: the icon
-/// shrinks from 24 dp once the container is shorter than 32 dp (20 dp in
-/// a 28 dp field, 16 dp in a 24 dp one).
-const DENSE_ICON_INSET: f32 = 4.0;
+/// The least space an icon leaves above and below it in a short field:
+/// the density's icon size ([`Density::icon_size`]) shrinks further only
+/// when the container is shorter than that plus 6 dp (16 dp in a 22 dp
+/// field). Not a token.
+const DENSE_ICON_INSET: f32 = 3.0;
 /// How much each density step below zero takes off the container height:
 /// 56 dp at 0, 48, 40, and 32 dp at -3 (the 32 dp of
 /// `MaterialSelect::compact`). Compose's text fields have no density
@@ -109,10 +110,13 @@ pub fn container_height_for_density(density: i8) -> f32 {
     }
 }
 
-/// The icon size in a field whose container is `container_height` tall:
-/// the 24 dp `LeadingIconSize`, less in a container under 32 dp.
-fn icon_size_for(container_height: f32) -> f32 {
-    ICON_SIZE
+/// The icon size in a field at `density` whose container is
+/// `container_height` tall: the density's icon size (24 dp, the
+/// `LeadingIconSize`, at `0`; 20 and 18 dp when denser), less in a
+/// container with no room for it.
+pub(crate) fn icon_size_for(density: i8, container_height: f32) -> f32 {
+    Density::new(density)
+        .icon_size()
         .min(container_height - 2.0 * DENSE_ICON_INSET)
         .max(0.0)
 }
@@ -181,6 +185,7 @@ pub struct MaterialInput<'a> {
     fill_width: bool,
     density: Option<i8>,
     height: Option<f32>,
+    icon_size: Option<f32>,
     font: Option<FontId>,
     id_salt: Option<egui::IdSalt>,
     edit_id: Option<egui::Id>,
@@ -242,6 +247,7 @@ impl<'a> MaterialInput<'a> {
             fill_width: false,
             density: None,
             height: None,
+            icon_size: None,
             font: None,
             id_salt: None,
             edit_id: None,
@@ -441,6 +447,15 @@ impl<'a> MaterialInput<'a> {
         self
     }
 
+    /// The size of the leading and trailing icons in points, overriding
+    /// the density's ([`Density::icon_size`]: 24 dp at the default
+    /// density, 20 dp from `-1` to `-3`, 18 dp at `-4` and `-5`).
+    /// Non-finite values are ignored.
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = size.is_finite().then(|| size.max(0.0));
+        self
+    }
+
     /// The font of the text, placeholder, prefix and suffix, instead of
     /// `BodyLarge` (16 / 24 dp). The line height follows the font, so a
     /// smaller font centres in a dense container. The floating label keeps
@@ -513,6 +528,7 @@ impl<'a> MaterialInput<'a> {
             fill_width,
             density,
             height,
+            icon_size,
             font,
             id_salt,
             edit_id,
@@ -548,7 +564,7 @@ impl<'a> MaterialInput<'a> {
             Some(width) if !fill_width => width,
             Some(_) | None => ui.available_width(),
         };
-        let icon_size = icon_size_for(min_container_height);
+        let icon_size = icon_size.unwrap_or_else(|| icon_size_for(density, min_container_height));
         // 52 dp at the full icon size; less beside a shrunken one.
         let text_padding_with_icon = TEXT_PADDING_WITH_ICON - (ICON_SIZE - icon_size);
         let text_start = if leading_icon.is_some() {
@@ -1285,13 +1301,19 @@ fn outline_shape(
     }
 }
 
-/// Paints a 24 dp Material Symbol centred on `center`.
-pub(crate) fn paint_icon(painter: &egui::Painter, center: Pos2, name: &str, color: Color32) {
+/// Paints a Material Symbol `size` points tall centred on `center`.
+pub(crate) fn paint_icon(
+    painter: &egui::Painter,
+    center: Pos2,
+    name: &str,
+    size: f32,
+    color: Color32,
+) {
     painter.text(
         center,
         Align2::CENTER_CENTER,
         crate::material_symbol::material_symbol_text(name),
-        FontId::proportional(ICON_SIZE),
+        FontId::proportional(size),
         color,
     );
 }
