@@ -161,6 +161,11 @@
 //! cargo run --example nobel_prizes_example
 //! ```
 
+/// The README's Rust snippets, compiled as doctests so they cannot drift from the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
 pub mod a11y;
 pub mod actionsheet;
 pub mod badge;
