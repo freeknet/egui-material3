@@ -2943,23 +2943,24 @@ fn paint_item(
 
     // Trailing elements, from the end inwards.
     let mut end = rect.max.x - pad;
-    let trailing_icon = if item.submenu.is_empty() {
-        item.trailing_icon.clone()
-    } else {
-        Some(
-            match direction {
-                LayoutDirection::Ltr => "arrow_right",
-                LayoutDirection::Rtl => "arrow_left",
-            }
-            .to_owned(),
-        )
-    };
-    if let Some(name) = trailing_icon {
+    // A submenu row ends in an arrow pointing at the submenu, drawn as a
+    // path so it shows without the Material Symbols font.
+    if !item.submenu.is_empty() {
+        let slot = mirror(icon_rect(end - icon), rect, direction);
+        crate::glyphs::paint(
+            painter,
+            slot,
+            crate::glyphs::Glyph::ArrowRight,
+            icon_color,
+            direction == LayoutDirection::Rtl,
+        );
+        end -= icon + ITEM_HORIZONTAL_PADDING;
+    } else if let Some(name) = &item.trailing_icon {
         let slot = mirror(icon_rect(end - icon), rect, direction);
         painter.text(
             slot.center(),
             Align2::CENTER_CENTER,
-            material_symbol_text(&name),
+            material_symbol_text(name),
             egui::FontId::proportional(icon),
             icon_color,
         );
