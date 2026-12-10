@@ -650,6 +650,12 @@ impl<N: Numeric> Widget for MaterialNumberField<'_, N> {
             container_slot,
             container_shape(rect, variant, &colors, notch),
         );
+        crate::paint::paint_field_focus_ring(
+            &painter,
+            rect,
+            crate::paint::FIELD_FOCUS_RING_RADIUS,
+            focused,
+        );
         if let Some(label) = painted_label {
             paint_label(&painter, &ctx, label, label_geometry, 1.0, colors.label);
         }
