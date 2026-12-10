@@ -346,7 +346,10 @@ pub use {
     },
     split_button::{SplitButton, SplitButtonResponse},
     switch::{switch, MaterialSwitch},
-    tabs::{tabs_primary, tabs_secondary, MaterialTabs, TabItem, TabLayout, TabVariant},
+    tabs::{
+        tabs_primary, tabs_secondary, MaterialTabs, TabIconPlacement, TabItem, TabLayout,
+        TabVariant,
+    },
     theme::{
         apply_theme_context, theme_context_of, ContrastLevel, MaterialThemeContext,
         MaterialThemeFile, ThemeMode,

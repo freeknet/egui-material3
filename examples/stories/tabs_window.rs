@@ -1,7 +1,10 @@
 #![doc(hidden)]
 #![allow(dead_code)]
 
-use crate::{tabs_primary, tabs_secondary, ColorRole, MaterialButton, MaterialTheme};
+use crate::{
+    tabs_primary, tabs_secondary, ColorRole, MaterialButton, MaterialTheme, TabIconPlacement,
+    TabLayout,
+};
 use eframe::egui::{self, Window};
 
 #[doc(hidden)]
@@ -10,6 +13,8 @@ pub struct TabsWindow {
     active_tab_index: usize,
     auto_activate: bool,
     inline_icon: bool,
+    inline_row_width: f32,
+    inline_row_selected: usize,
     content: String,
     tabs_enabled: bool,
     // Tab states
@@ -38,6 +43,8 @@ impl Default for TabsWindow {
             active_tab_index: 0,
             auto_activate: true,
             inline_icon: false,
+            inline_row_width: 420.0,
+            inline_row_selected: 0,
             content: "both".to_string(),
             tabs_enabled: true,
             _primary_selected: 0,
@@ -596,12 +603,18 @@ impl TabsWindow {
 
     fn render_icon_text_tabs(&mut self, ui: &mut egui::Ui) {
         ui.push_id("icon_text_section", |ui| {
-            ui.heading("Icon + Text Tabs (72px height)");
-            ui.label("Primary tabs with icon and text");
+            ui.heading("Icon + Text Tabs");
+            ui.label("Primary tabs with icon and text (\"Inline Icon\" puts it beside the label)");
+            let placement = if self.inline_icon {
+                TabIconPlacement::Inline
+            } else {
+                TabIconPlacement::Stacked
+            };
 
             ui.add(
                 tabs_primary(&mut self.icon_text_primary_selected)
                     .id_salt("icon_text_primary")
+                    .icon_placement(placement)
                     .tab_with_icon("Video", "\u{1F3AC}")
                     .tab_with_icon("Photos", "\u{1F4F7}")
                     .tab_with_icon("Audio", "\u{1F3B5}")
@@ -623,6 +636,7 @@ impl TabsWindow {
             ui.add(
                 tabs_secondary(&mut self.icon_text_secondary_selected)
                     .id_salt("icon_text_secondary")
+                    .icon_placement(placement)
                     .tab_with_icon("Video", "\u{1F3AC}")
                     .tab_with_icon("Photos", "\u{1F4F7}")
                     .tab_with_icon("Audio", "\u{1F3B5}")
@@ -637,6 +651,26 @@ impl TabsWindow {
                 2 => ui.label("Audio content with icon tabs"),
                 _ => ui.label("Select a tab"),
             };
+
+            ui.add_space(16.0);
+            ui.label(
+                "Inline tabs in a crowded row: narrow it and the icons go (the open tab's last), \
+                 then the padding shrinks",
+            );
+            ui.add(egui::Slider::new(&mut self.inline_row_width, 120.0..=600.0).text("Row width"));
+            ui.allocate_ui(egui::vec2(self.inline_row_width, 48.0), |ui| {
+                ui.add(
+                    tabs_secondary(&mut self.inline_row_selected)
+                        .id_salt("inline_crowded")
+                        .layout(TabLayout::Content)
+                        .inline_icons()
+                        .tab_with_icon("Media", "movie")
+                        .tab_with_icon("Effects", "auto_awesome")
+                        .tab_with_icon("Titles", "title")
+                        .tab_with_icon("Export", "upload")
+                        .enabled(self.tabs_enabled),
+                );
+            });
         });
     }
 

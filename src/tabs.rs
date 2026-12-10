@@ -30,6 +30,18 @@
 //!   52 dp start inset (`ScrollableTabRowMinTabWidth`,
 //!   `ScrollableTabRowEdgeStartPadding`) and scrolls.
 //! - The indicator slides between tabs with the `DefaultSpatial` spring.
+//!
+//! ## Icon placement
+//! - [`TabIconPlacement::Stacked`] (the default) puts the icon above the
+//!   label, in the 64 dp bar.
+//! - [`TabIconPlacement::Inline`] puts it before the label, 8 dp apart, in
+//!   the one-line 48 dp bar: Compose's `LeadingIconTab` (`Tab.kt`,
+//!   `TextDistanceFromLeadingIcon`, height `SmallTabHeight` =
+//!   `PrimaryNavigationTabTokens.ContainerHeight`). When a fixed or
+//!   content-sized row of inline tabs does not fit its width, the tabs drop
+//!   their icons (every tab but the selected one first, then the selected
+//!   one), and as a last resort a content-sized row shrinks its 16 dp
+//!   padding (to 4 dp) before a label is clipped.
 
 use crate::navigation::{
     describe_item, paint_badge, paint_icon, rove_focus, text_galley, NavigationBadge, RoveAxis,
@@ -69,6 +81,12 @@ const DIVIDER_HEIGHT: f32 = 1.0;
 const DENSE_TAB_HEIGHT: f32 = 32.0;
 /// Space between a stacked icon and label.
 const ICON_LABEL_SPACE: f32 = 2.0;
+/// `Tab.kt` `TextDistanceFromLeadingIcon`: between an inline icon and its
+/// label.
+pub const TAB_INLINE_ICON_SPACE: f32 = 8.0;
+/// The least padding a crowded content-sized row of inline tabs keeps on
+/// each side of a tab: not a token.
+const MIN_CROWDED_PADDING: f32 = 4.0;
 
 /// Material Design tabs component.
 ///
@@ -116,6 +134,8 @@ pub struct MaterialTabs<'a> {
     edge_padding: f32,
     /// Scrollable layout: narrowest tab
     min_tab_width: f32,
+    /// Where each tab's icon goes relative to its label
+    icon_placement: TabIconPlacement,
 }
 
 /// The bar's fill.
@@ -175,7 +195,8 @@ impl TabItem {
     }
 
     /// A Material Symbols icon name (such as `"home"`) or a literal glyph,
-    /// drawn above the label.
+    /// drawn above the label, or before it with
+    /// [`MaterialTabs::icon_placement`].
     pub fn icon(mut self, icon: impl Into<String>) -> Self {
         self.icon = Some(icon.into());
         self
@@ -238,6 +259,19 @@ pub enum TabVariant {
     Secondary,
 }
 
+/// Where a tab's icon goes relative to its label.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TabIconPlacement {
+    /// The icon above the label, in a 64 dp bar when tabs have both.
+    #[default]
+    Stacked,
+    /// The icon before the label (after it in right-to-left layouts), 8 dp
+    /// apart, in a one-line 48 dp bar: Compose's `LeadingIconTab`. Fits
+    /// dense headers. A fixed or content-sized row that is too narrow drops
+    /// icons, the selected tab's last, then shrinks its padding.
+    Inline,
+}
+
 /// How tabs share the bar's width.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TabLayout {
@@ -281,6 +315,7 @@ impl<'a> MaterialTabs<'a> {
             divider: true,
             edge_padding: SCROLLABLE_EDGE_PADDING,
             min_tab_width: SCROLLABLE_MIN_TAB_WIDTH,
+            icon_placement: TabIconPlacement::default(),
         }
     }
 
@@ -495,13 +530,107 @@ impl<'a> MaterialTabs<'a> {
         self.divider = divider;
         self
     }
+
+    /// Where each tab's icon goes: above its label
+    /// ([`TabIconPlacement::Stacked`], the default) or before it
+    /// ([`TabIconPlacement::Inline`]).
+    ///
+    /// ```rust
+    /// # use egui_material3::*;
+    /// # egui::__run_test_ui(|ui| {
+    /// let mut tab = 0;
+    /// ui.add(
+    ///     MaterialTabs::secondary(&mut tab)
+    ///         .layout(TabLayout::Content)
+    ///         .icon_placement(TabIconPlacement::Inline)
+    ///         .tab_with_icon("Media", "movie")
+    ///         .tab_with_icon("Effects", "auto_awesome"),
+    /// );
+    /// # });
+    /// ```
+    pub fn icon_placement(mut self, placement: TabIconPlacement) -> Self {
+        self.icon_placement = placement;
+        self
+    }
+
+    /// Shorthand for `.icon_placement(TabIconPlacement::Inline)`.
+    pub fn inline_icons(self) -> Self {
+        self.icon_placement(TabIconPlacement::Inline)
+    }
 }
 
 /// Per-tab measurements, before placing.
 struct Measured {
     label: std::sync::Arc<egui::Galley>,
-    /// The content's width: label or icon, whichever is wider.
+    /// Whether the icon is drawn (an inline tab in a crowded row drops it).
+    show_icon: bool,
+    /// The content's width: label or icon, whichever is wider, when
+    /// stacked; icon, space and label when inline.
     content_width: f32,
+}
+
+/// The content width of a tab whose label is `label` wide.
+fn content_width(label: f32, show_icon: bool, has_label: bool, placement: TabIconPlacement) -> f32 {
+    match (show_icon, placement) {
+        (false, _) => label,
+        (true, TabIconPlacement::Stacked) => label.max(TAB_ICON_SIZE),
+        (true, TabIconPlacement::Inline) if has_label => {
+            TAB_ICON_SIZE + TAB_INLINE_ICON_SPACE + label
+        }
+        (true, TabIconPlacement::Inline) => TAB_ICON_SIZE,
+    }
+}
+
+/// Which inline tabs keep their icon, and the side padding, so a fixed or
+/// content-sized row fits `available`: every icon, else only the selected
+/// tab's, else none; then, for content-sized tabs, less padding.
+fn fit_inline(
+    tabs: &[TabItem],
+    labels: &[f32],
+    selected: usize,
+    layout: TabLayout,
+    available: f32,
+) -> (Vec<bool>, f32) {
+    let count = tabs.len().max(1) as f32;
+    let widths = |icons: &[bool], pad: f32| -> Vec<f32> {
+        tabs.iter()
+            .zip(labels)
+            .zip(icons)
+            .map(|((tab, &label), &icon)| {
+                content_width(label, icon, !tab.label.is_empty(), TabIconPlacement::Inline)
+                    + pad * 2.0
+            })
+            .collect()
+    };
+    let fits = |icons: &[bool], pad: f32| -> bool {
+        let widths = widths(icons, pad);
+        match layout {
+            TabLayout::Fixed => widths.iter().all(|&w| w <= available / count),
+            TabLayout::Content | TabLayout::Scrollable => widths.iter().sum::<f32>() <= available,
+        }
+    };
+    let all: Vec<bool> = tabs.iter().map(|t| t.icon.is_some()).collect();
+    let selected_only: Vec<bool> = tabs
+        .iter()
+        .enumerate()
+        .map(|(i, t)| t.icon.is_some() && i == selected)
+        .collect();
+    let none = vec![false; tabs.len()];
+    for icons in [&all, &selected_only] {
+        if fits(icons, TAB_HORIZONTAL_PADDING) {
+            return (icons.clone(), TAB_HORIZONTAL_PADDING);
+        }
+    }
+    let pad = match layout {
+        TabLayout::Content => {
+            let labels: f32 = widths(&none, 0.0).iter().sum();
+            ((available - labels) / (2.0 * count))
+                .clamp(MIN_CROWDED_PADDING, TAB_HORIZONTAL_PADDING)
+        }
+        // Fixed tabs keep their equal share whatever the padding.
+        TabLayout::Fixed | TabLayout::Scrollable => TAB_HORIZONTAL_PADDING,
+    };
+    (none, pad)
 }
 
 impl<'a> Widget for MaterialTabs<'a> {
@@ -509,49 +638,66 @@ impl<'a> Widget for MaterialTabs<'a> {
         let theme = MaterialTheme::of(ui.ctx());
         let has_icons = self.tabs.iter().any(|t| t.icon.is_some());
         let has_labels = self.tabs.iter().any(|t| !t.label.is_empty());
+        let stacked = self.icon_placement == TabIconPlacement::Stacked;
         // The theme's density takes 4 dp per step off the default height, to
         // a floor that still holds the content: 32 dp for one line, 48 dp for
         // an icon over a label.
         let density = Density::new(MaterialTheme::resolve_density(ui.ctx(), None));
         let tab_height = self.height.unwrap_or_else(|| {
-            if has_icons && has_labels {
+            if has_icons && has_labels && stacked {
                 density.shrink(TAB_HEIGHT_WITH_ICON_AND_LABEL, TAB_HEIGHT)
             } else {
                 density.shrink(TAB_HEIGHT, DENSE_TAB_HEIGHT)
             }
         });
 
-        let measured: Vec<Measured> = self
+        let labels: Vec<std::sync::Arc<egui::Galley>> = self
             .tabs
             .iter()
             .map(|tab| {
-                let label = text_galley(
+                text_galley(
                     ui.painter(),
                     TypeRole::TitleSmall,
                     &tab.label,
                     Color32::PLACEHOLDER,
-                );
-                let icon_width = if tab.icon.is_some() {
-                    TAB_ICON_SIZE
-                } else {
-                    0.0
-                };
-                let content_width = label.size().x.max(icon_width);
-                Measured {
-                    label,
-                    content_width,
-                }
+                )
+            })
+            .collect();
+        let available = ui.available_width();
+        let count = self.tabs.len();
+        let (icons, padding) = match (self.icon_placement, self.layout) {
+            (TabIconPlacement::Inline, TabLayout::Fixed | TabLayout::Content) => {
+                let widths: Vec<f32> = labels.iter().map(|l| l.size().x).collect();
+                fit_inline(&self.tabs, &widths, *self.selected, self.layout, available)
+            }
+            (TabIconPlacement::Stacked, _) | (TabIconPlacement::Inline, TabLayout::Scrollable) => (
+                self.tabs.iter().map(|t| t.icon.is_some()).collect(),
+                TAB_HORIZONTAL_PADDING,
+            ),
+        };
+        let measured: Vec<Measured> = self
+            .tabs
+            .iter()
+            .zip(labels)
+            .zip(icons)
+            .map(|((tab, label), show_icon)| Measured {
+                content_width: content_width(
+                    label.size().x,
+                    show_icon,
+                    !tab.label.is_empty(),
+                    self.icon_placement,
+                ),
+                label,
+                show_icon,
             })
             .collect();
 
-        let available = ui.available_width();
-        let count = self.tabs.len();
         let (widths, edge): (Vec<f32>, f32) = match self.layout {
             TabLayout::Fixed => (vec![available / count.max(1) as f32; count], 0.0),
             TabLayout::Content => (
                 measured
                     .iter()
-                    .map(|m| m.content_width + TAB_HORIZONTAL_PADDING * 2.0)
+                    .map(|m| m.content_width + padding * 2.0)
                     .collect(),
                 0.0,
             ),
@@ -732,29 +878,55 @@ impl MaterialTabs<'_> {
                 state,
             );
 
-            // Icon above label, the pair centred.
             let label_size = m.label.size();
-            let icon_height = if tab.icon.is_some() {
-                TAB_ICON_SIZE
-            } else {
-                0.0
+            let icon = tab.icon.as_ref().filter(|_| m.show_icon);
+            let has_label = !tab.label.is_empty();
+            // Where the icon's centre and the label's top-left go.
+            let (icon_center, label_min) = match self.icon_placement {
+                // Icon above label, the pair centred.
+                TabIconPlacement::Stacked => {
+                    let icon_height = if icon.is_some() { TAB_ICON_SIZE } else { 0.0 };
+                    let gap = if icon.is_some() && has_label {
+                        ICON_LABEL_SPACE
+                    } else {
+                        0.0
+                    };
+                    let label_height = if has_label { label_size.y } else { 0.0 };
+                    let top = tab_rect.center().y - (icon_height + gap + label_height) / 2.0;
+                    (
+                        Pos2::new(tab_rect.center().x, top + TAB_ICON_SIZE / 2.0),
+                        Pos2::new(
+                            tab_rect.center().x - label_size.x / 2.0,
+                            top + icon_height + gap,
+                        ),
+                    )
+                }
+                // Icon before label (after it right to left), the row centred.
+                TabIconPlacement::Inline => {
+                    let start = tab_rect.center().x - m.content_width / 2.0;
+                    let end = start + m.content_width;
+                    let label_y = tab_rect.center().y - label_size.y / 2.0;
+                    let icon_x = if rtl {
+                        end - TAB_ICON_SIZE / 2.0
+                    } else {
+                        start + TAB_ICON_SIZE / 2.0
+                    };
+                    let label_x = match (icon.is_some(), rtl) {
+                        (false, _) => start,
+                        (true, false) => end - label_size.x,
+                        (true, true) => start,
+                    };
+                    (
+                        Pos2::new(icon_x, tab_rect.center().y),
+                        Pos2::new(label_x, label_y),
+                    )
+                }
             };
-            let gap = if tab.icon.is_some() && !tab.label.is_empty() {
-                ICON_LABEL_SPACE
-            } else {
-                0.0
-            };
-            let label_height = if tab.label.is_empty() {
-                0.0
-            } else {
-                label_size.y
-            };
-            let top = tab_rect.center().y - (icon_height + gap + label_height) / 2.0;
             let mut badge_anchor = None;
-            if let Some(icon) = &tab.icon {
+            if let Some(icon) = icon {
                 let icon_rect = paint_icon(
                     &painter,
-                    Pos2::new(tab_rect.center().x, top + TAB_ICON_SIZE / 2.0),
+                    icon_center,
                     icon,
                     TAB_ICON_SIZE,
                     content_color,
@@ -762,14 +934,8 @@ impl MaterialTabs<'_> {
                 );
                 badge_anchor = Some(icon_rect);
             }
-            if !tab.label.is_empty() {
-                let label_rect = Rect::from_min_size(
-                    Pos2::new(
-                        tab_rect.center().x - label_size.x / 2.0,
-                        top + icon_height + gap,
-                    ),
-                    label_size,
-                );
+            if has_label {
+                let label_rect = Rect::from_min_size(label_min, label_size);
                 painter.galley(label_rect.min, m.label.clone(), content_color);
                 badge_anchor = badge_anchor.or(Some(label_rect));
             }
