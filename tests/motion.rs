@@ -60,6 +60,7 @@ fn flatten<'a>(shape: &'a PaintShape, out: &mut Vec<&'a RectShape>) {
         PaintShape::Rect(r) => out.push(r),
         PaintShape::Vec(v) => v.iter().for_each(|s| flatten(s, out)),
         PaintShape::Noop
+        | PaintShape::Clear(_)
         | PaintShape::LineSegment { .. }
         | PaintShape::Circle(_)
         | PaintShape::Ellipse(_)
@@ -477,6 +478,7 @@ fn wave_height(shapes: &[ClippedShape]) -> f32 {
             }
             PaintShape::Vec(v) => v.iter().for_each(|s| walk(s, best)),
             PaintShape::Noop
+            | PaintShape::Clear(_)
             | PaintShape::LineSegment { .. }
             | PaintShape::Circle(_)
             | PaintShape::Ellipse(_)
@@ -547,6 +549,7 @@ fn widest_line(shapes: &[ClippedShape]) -> f32 {
             }
             PaintShape::Vec(v) => v.iter().for_each(|s| walk(s, best)),
             PaintShape::Noop
+            | PaintShape::Clear(_)
             | PaintShape::LineSegment { .. }
             | PaintShape::Circle(_)
             | PaintShape::Ellipse(_)

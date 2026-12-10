@@ -74,6 +74,7 @@ fn rects(shapes: &[ClippedShape]) -> Vec<RectShape> {
         .filter_map(|c| match &c.shape {
             PaintShape::Rect(r) => Some(r.clone()),
             PaintShape::Noop
+            | PaintShape::Clear(_)
             | PaintShape::Vec(_)
             | PaintShape::Circle(_)
             | PaintShape::Ellipse(_)
@@ -95,6 +96,7 @@ fn texts(shapes: &[ClippedShape]) -> Vec<TextShape> {
         .filter_map(|c| match &c.shape {
             PaintShape::Text(t) => Some(t.clone()),
             PaintShape::Noop
+            | PaintShape::Clear(_)
             | PaintShape::Vec(_)
             | PaintShape::Circle(_)
             | PaintShape::Ellipse(_)

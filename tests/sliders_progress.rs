@@ -71,6 +71,7 @@ fn flatten(shapes: &[ClippedShape]) -> Vec<PaintShape> {
         match shape {
             PaintShape::Vec(inner) => inner.iter().for_each(|s| walk(s, out)),
             PaintShape::Noop
+            | PaintShape::Clear(_)
             | PaintShape::Circle(_)
             | PaintShape::Ellipse(_)
             | PaintShape::LineSegment { .. }
@@ -97,6 +98,7 @@ fn rects(shapes: &[ClippedShape]) -> Vec<RectShape> {
         .filter_map(|s| match s {
             PaintShape::Rect(r) => Some(r),
             PaintShape::Noop
+            | PaintShape::Clear(_)
             | PaintShape::Vec(_)
             | PaintShape::Circle(_)
             | PaintShape::Ellipse(_)
@@ -118,6 +120,7 @@ fn circles(shapes: &[ClippedShape]) -> Vec<CircleShape> {
         .filter_map(|s| match s {
             PaintShape::Circle(c) => Some(c),
             PaintShape::Noop
+            | PaintShape::Clear(_)
             | PaintShape::Vec(_)
             | PaintShape::Rect(_)
             | PaintShape::Ellipse(_)

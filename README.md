@@ -4,7 +4,7 @@
 [![docs.rs](https://docs.rs/egui-material3/badge.svg)](https://docs.rs/egui-material3)
 [![license](https://img.shields.io/crates/l/egui-material3.svg)](#license)
 
-[Material Design 3](https://m3.material.io/) components for [egui](https://github.com/emilk/egui) 0.37:
+[Material Design 3](https://m3.material.io/) components for [egui](https://github.com/emilk/egui) 0.38:
 buttons, chips, text fields, cards, lists, data tables, dialogs, navigation and more.
 Every component takes its colors from a Material theme, so the whole UI follows light/dark
 mode and any theme you export from the
@@ -47,7 +47,7 @@ sizes) come from the Jetpack Compose `material3` token files.
 cargo add egui-material3
 ```
 
-The crate targets egui `0.37`. No feature is on by default; see
+The crate targets egui `0.38`. No feature is on by default; see
 [Optional features](#optional-features).
 
 ## Quick start
