@@ -33,6 +33,7 @@ fn rects(harness: &Harness<'_>) -> Vec<RectShape> {
             PaintShape::Rect(r) => out.push(r.clone()),
             PaintShape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
             PaintShape::Noop
+            | PaintShape::Clear(_)
             | PaintShape::Circle(_)
             | PaintShape::Ellipse(_)
             | PaintShape::LineSegment { .. }

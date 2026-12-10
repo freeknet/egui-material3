@@ -150,6 +150,7 @@ fn collect_rects(shape: &PaintShape, out: &mut Vec<RectShape>) {
             }
         }
         PaintShape::Noop
+        | PaintShape::Clear(_)
         | PaintShape::Circle(_)
         | PaintShape::Ellipse(_)
         | PaintShape::LineSegment { .. }

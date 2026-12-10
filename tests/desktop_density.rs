@@ -43,6 +43,7 @@ fn texts(shapes: &[ClippedShape]) -> Vec<TextShape> {
             PaintShape::Text(t) => out.push(t.clone()),
             PaintShape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, out)),
             PaintShape::Noop
+            | PaintShape::Clear(_)
             | PaintShape::Circle(_)
             | PaintShape::Ellipse(_)
             | PaintShape::LineSegment { .. }

@@ -78,6 +78,7 @@ fn colors(shapes: &[ClippedShape]) -> Vec<Color32> {
                 }
             }
             PaintShape::Noop
+            | PaintShape::Clear(_)
             | PaintShape::Ellipse(_)
             | PaintShape::Band(_)
             | PaintShape::Mesh(_)

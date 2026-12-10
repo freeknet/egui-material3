@@ -174,6 +174,7 @@ fn divider_rect(make: impl Fn() -> MaterialDivider) -> Option<(Rect, egui::Color
     output.shapes.into_iter().find_map(|c| match c.shape {
         PaintShape::Rect(r) => Some((r.rect, r.fill)),
         PaintShape::Noop
+        | PaintShape::Clear(_)
         | PaintShape::Vec(_)
         | PaintShape::Circle(_)
         | PaintShape::Ellipse(_)

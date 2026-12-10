@@ -1,6 +1,6 @@
 # egui-material3 (freeknet fork): working notes for agents
 
-Material Design 3 widgets for [egui](https://github.com/emilk/egui) 0.37,
+Material Design 3 widgets for [egui](https://github.com/emilk/egui) 0.38,
 as a library crate. This is the `freeknet/egui-material3` fork of
 `nikescar/egui-material3`. Everything in this file applies to the
 `freeknet` branch; upstream has none of these rules, and they must not
@@ -56,7 +56,7 @@ scaffolding for ones that need a `ui`.
 ## Branch model
 
 - **`freeknet`** is the long-lived integration branch, cut from
-  `port/egui-0.37`. Downstream apps depend on it, and the Material 3 work
+  `port/egui-0.37` and moved to egui 0.38 with upstream's `main`. Downstream apps depend on it, and the Material 3 work
   packages (see the audit: WP-0 foundation first, then WP-1..17) branch
   from it and merge back into it.
 - **Fork-only house rules live only on `freeknet`:** the toolchain pin,
@@ -64,7 +64,7 @@ scaffolding for ones that need a `ui`.
   and these agent docs.
 - **Changes upstream would welcome** (bug fixes, panics, unsafe, clippy,
   doctests, dependency advisories) go on a **topic branch cut from
-  `port/egui-0.37`** (or stacked on another topic branch when they depend
+  upstream's `main`** (egui 0.38; `port/egui-0.37` for a 0.37 backport) (or stacked on another topic branch when they depend
   on it), are opened as a PR to `nikescar/egui-material3` from
   `freeknet:<branch>`, and are merged into `freeknet` with
   `git merge --no-ff`. Keep each PR focused; follow upstream's commit
@@ -211,9 +211,8 @@ for that reason.
 ### Every dependency passes `cargo deny`
 
 `deny.toml` allows a fixed list of permissive licences (the crate itself
-is MIT OR Apache-2.0), denies unknown registries and git sources (the one
-allowed git source is the resvg fork that `.cargo/config.toml` patches
-in), and fails on advisories. Adding a crate under a licence not on the
+is MIT OR Apache-2.0), denies unknown registries and git sources (none is
+allowed), and fails on advisories. Adding a crate under a licence not on the
 list is a decision, not a fix: add it in its own commit, saying why. An
 ignored advisory carries a note saying what pulls it in and what would
 clear it.
