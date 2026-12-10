@@ -7,7 +7,8 @@
 
 //! Navigation bar, rail, drawer and tabs (WP-10): token geometry and
 //! colours, the modal scrim blocking clicks, arrow-key roving, AccessKit
-//! `selected`, per-tab disabled state, tab layouts, and snapshots.
+//! `selected`, per-tab disabled state, tab layouts, inline (leading-icon)
+//! tabs and their crowded-row fallback, and snapshots.
 
 mod support;
 
@@ -20,8 +21,8 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use egui_material3::tokens::{ColorRole, LayoutDirection, TypeRole};
 use egui_material3::{
     DrawerAlignment, DrawerItem, DrawerVariant, MaterialDrawer, MaterialTabs, MaterialTheme,
-    NavigationBadge, NavigationBar, NavigationBarVariant, NavigationItem, NavigationRail, TabItem,
-    TabLayout,
+    NavigationBadge, NavigationBar, NavigationBarVariant, NavigationItem, NavigationRail,
+    TabIconPlacement, TabItem, TabLayout,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -998,4 +999,193 @@ fn a_tab_tooltip_shows_on_hover() {
         harness.query_by_label("Unread mail").is_some(),
         "hover text appears"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Inline (leading-icon) tabs
+
+const INLINE_LABELS: [(&str, &str); 3] = [
+    ("Media", "movie"),
+    ("Effects", "auto_awesome"),
+    ("Export", "upload"),
+];
+
+/// A frame of content-sized inline tabs in a window `width` wide, with the
+/// second tab selected: the bar's rect, each label's text shape, and how
+/// many icons were painted.
+fn inline_frame(width: f32, layout: TabLayout) -> (Rect, Vec<TextShape>, usize) {
+    let driver = Driver::new(light(), Vec2::new(width, 200.0));
+    let mut selected = 1;
+    let mut bar = Rect::NOTHING;
+    let shapes = driver.frame(Vec::new(), &mut |ui| {
+        let mut tabs = MaterialTabs::secondary(&mut selected)
+            .layout(layout)
+            .inline_icons();
+        for (label, icon) in INLINE_LABELS {
+            tabs = tabs.tab_with_icon(label, icon);
+        }
+        bar = ui.add(tabs).rect;
+    });
+    let is_label = |t: &TextShape| INLINE_LABELS.iter().any(|(l, _)| t.galley.text() == *l);
+    let all = texts(&shapes);
+    let icons = all.iter().filter(|t| !is_label(t)).count();
+    let labels = INLINE_LABELS
+        .iter()
+        .filter_map(|(l, _)| all.iter().find(|t| t.galley.text() == *l).cloned())
+        .collect();
+    (bar, labels, icons)
+}
+
+#[test]
+fn inline_tabs_put_the_icon_before_the_label_in_one_line() -> TestResult {
+    let (bar, labels, icons) = inline_frame(800.0, TabLayout::Content);
+    // Tab.kt LeadingIconTab: SmallTabHeight (ContainerHeight, 48 dp).
+    assert_eq!(bar.height(), 48.0, "an inline bar is one line tall");
+    assert_eq!(icons, 3, "every tab shows its icon when there is room");
+    let media = labels.first().ok_or("the Media label is painted")?;
+    // 16 dp padding, the 24 dp icon, 8 dp TextDistanceFromLeadingIcon.
+    assert_eq!(
+        media.pos.x,
+        bar.min.x + 16.0 + 24.0 + 8.0,
+        "the label follows the icon"
+    );
+    let label_center = media.pos.y + media.galley.size().y / 2.0;
+    assert!(
+        (label_center - bar.center().y).abs() < 0.5,
+        "the label is centred vertically: {label_center} vs {}",
+        bar.center().y
+    );
+    Ok(())
+}
+
+#[test]
+fn crowded_inline_tabs_drop_icons_selected_last_then_padding() -> TestResult {
+    let (wide, labels, _) = inline_frame(800.0, TabLayout::Content);
+    let margin = wide.min.x;
+    let label_sum: f32 = labels.iter().map(|t| t.galley.size().x).sum();
+    let full = label_sum + 3.0 * (24.0 + 8.0 + 32.0);
+    // Room for every label with its padding and one icon, not three.
+    let one_icon = label_sum + 3.0 * 32.0 + 32.0;
+    let (bar, _, icons) = inline_frame(one_icon + 2.0 * margin + 1.0, TabLayout::Content);
+    assert_eq!(icons, 1, "only the selected tab keeps its icon");
+    assert_eq!(bar.width(), one_icon, "and the row fits");
+    assert!(bar.width() < full, "narrower than the full row");
+
+    let (bar, labels, icons) = inline_frame(label_sum + 96.0 + 2.0 * margin, TabLayout::Content);
+    assert_eq!(icons, 0, "then no tab shows an icon");
+    assert_eq!(bar.width(), label_sum + 96.0, "with the 16 dp padding");
+    let media = labels.first().ok_or("the Media label is painted")?;
+    assert_eq!(media.pos.x, bar.min.x + 16.0, "the label starts after it");
+
+    let squeezed = label_sum + 3.0 * 2.0 * 10.0;
+    let (bar, _, icons) = inline_frame(squeezed + 2.0 * margin, TabLayout::Content);
+    assert_eq!(icons, 0, "no icons");
+    assert!(
+        (bar.width() - squeezed).abs() < 0.01,
+        "the padding shrinks so every label fits: {} vs {squeezed}",
+        bar.width()
+    );
+
+    let (bar, _, _) = inline_frame(label_sum + 2.0 * margin, TabLayout::Content);
+    assert!(
+        (bar.width() - (label_sum + 3.0 * 8.0)).abs() < 0.01,
+        "padding stops at 4 dp a side: {}",
+        bar.width()
+    );
+
+    // Fixed tabs keep equal shares; each must hold its widest content.
+    let (_, _, icons) = inline_frame(800.0, TabLayout::Fixed);
+    assert_eq!(icons, 3, "fixed: icons when every share holds them");
+    let (_, _, icons) = inline_frame(200.0, TabLayout::Fixed);
+    assert_eq!(icons, 0, "fixed: none when a share cannot");
+    Ok(())
+}
+
+#[test]
+fn inline_tabs_are_one_tab_stop_with_arrow_keys() {
+    let selected = Cell::new(0);
+    let mut harness = support::harness_for(light(), Vec2::new(600.0, 100.0), |ui| {
+        let mut index = selected.get();
+        ui.add(
+            MaterialTabs::primary(&mut index)
+                .icon_placement(TabIconPlacement::Inline)
+                .layout(TabLayout::Content)
+                .tab_with_icon("One", "looks_one")
+                .item(TabItem::new("Two").icon("looks_two").enabled(false))
+                .tab_with_icon("Three", "looks_3"),
+        );
+        ui.add(egui::Button::new("After"));
+        selected.set(index);
+    });
+    let one = harness.get_by_label("One");
+    assert_eq!(one.accesskit_node().role(), Role::Tab, "tabs report Tab");
+    assert_eq!(
+        one.accesskit_node().is_selected(),
+        Some(true),
+        "the open tab reports selected"
+    );
+    harness.key_press(egui::Key::Tab);
+    harness.run();
+    assert!(harness.get_by_label("One").is_focused(), "Tab enters");
+    harness.key_press(egui::Key::ArrowRight);
+    harness.run();
+    assert!(
+        harness.get_by_label("Three").is_focused(),
+        "Right skips the disabled tab"
+    );
+    harness.key_press(egui::Key::Home);
+    harness.run();
+    assert!(harness.get_by_label("One").is_focused(), "Home goes first");
+    harness.key_press(egui::Key::End);
+    harness.run();
+    assert!(harness.get_by_label("Three").is_focused(), "End goes last");
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    assert_eq!(selected.get(), 2, "Enter selects the focused tab");
+    harness.key_press(egui::Key::Tab);
+    harness.run();
+    assert!(
+        harness.get_by_label("After").is_focused(),
+        "the next Tab leaves the row"
+    );
+}
+
+#[test]
+fn inline_tabs_snapshot() -> TestResult {
+    for (name, theme) in light_and_dark() {
+        let background = theme.color(ColorRole::Surface);
+        let mut harness = support::harness_for(theme, Vec2::new(420.0, 330.0), move |ui| {
+            ui.painter().rect_filled(ui.max_rect(), 0.0, background);
+            let row = |ui: &mut egui::Ui, width: f32, selected: usize| {
+                let mut selected = selected;
+                ui.allocate_ui(Vec2::new(width, 48.0), |ui| {
+                    let mut tabs = MaterialTabs::secondary(&mut selected)
+                        .layout(TabLayout::Content)
+                        .inline_icons();
+                    for (label, icon) in INLINE_LABELS {
+                        tabs = tabs.tab_with_icon(label, icon);
+                    }
+                    ui.add(tabs);
+                });
+                ui.add_space(8.0);
+            };
+            row(ui, 400.0, 0);
+            row(ui, 260.0, 1);
+            row(ui, 200.0, 1);
+            row(ui, 150.0, 2);
+            let mut selected = 0;
+            ui.add(
+                MaterialTabs::primary(&mut selected)
+                    .inline_icons()
+                    .tab_with_icon("Flights", "flight")
+                    .item(
+                        TabItem::new("Trips")
+                            .icon("luggage")
+                            .badge(NavigationBadge::Small),
+                    ),
+            );
+        });
+        snapshot(&mut harness, &format!("inline_tabs_{name}"))?;
+    }
+    Ok(())
 }
