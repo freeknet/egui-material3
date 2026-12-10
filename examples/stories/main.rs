@@ -311,70 +311,94 @@ impl MaterialApp {
         // === 1. ACCENT & UTILITY COLORS ===
         // Primary: Main brand color for FABs, key actions, active states
         let primary = m3.color(ColorRole::Primary);
+        let primary_container = m3.color(ColorRole::PrimaryContainer);
+        // Tertiary and error back egui's warning and error text
+        let tertiary = m3.color(ColorRole::Tertiary);
+        let error = m3.color(ColorRole::Error);
 
         // Secondary: Less prominent accents for chips, selection controls
         let secondary_container = m3.color(ColorRole::SecondaryContainer);
-
-        // Inverse: High-contrast snippets (e.g., dark snackbars on light background)
-        let inverse_primary = m3.color(ColorRole::InversePrimary);
 
         // === 2. SURFACES & STRUCTURAL HIERARCHY ===
         // Base surface: Baseline for standalone blocks (cards, dialogs, sheets)
         let surface = m3.color(ColorRole::Surface);
         let on_surface = m3.color(ColorRole::OnSurface);
         let on_surface_variant = m3.color(ColorRole::OnSurfaceVariant);
+        let surface_variant = m3.color(ColorRole::SurfaceVariant);
 
         // 5-tier container system (Lowest→Highest emphasis)
         // Lowest: Closest to white (light) or black (dark)
         // Highest: Maximum relative emphasis/forward prominence
         let surface_container_lowest = m3.color(ColorRole::SurfaceContainerLowest);
+        let surface_container_low = m3.color(ColorRole::SurfaceContainerLow);
         let surface_container = m3.color(ColorRole::SurfaceContainer);
         let surface_container_high = m3.color(ColorRole::SurfaceContainerHigh);
         let surface_container_highest = m3.color(ColorRole::SurfaceContainerHighest);
+
+        // === 3. BORDERS & SHADOWS ===
+        let outline = m3.color(ColorRole::Outline);
+        let outline_variant = m3.color(ColorRole::OutlineVariant);
+        let shadow = m3.color(ColorRole::Shadow);
 
         // ============================================================================
         // APPLY COLORS TO EGUI VISUALS (grouped by UI element type)
         // ============================================================================
 
         // --- Selection & Hyperlinks ---
-        // Selection uses secondaryContainer (less prominent than primary)
         visuals.selection.bg_fill = secondary_container;
-        // Stroke uses inversePrimary for contrast with selection background
-        visuals.selection.stroke.color = inverse_primary;
-        // Links use primary brand color
+        visuals.selection.stroke = egui::Stroke::new(1.0, on_surface);
         visuals.hyperlink_color = primary;
 
-        // --- Text Hierarchy (Material Design 3: high/medium/disabled emphasis) ---
-        // DISABLED: override_text_color forces all text to one color, breaking Material components
-        // visuals.override_text_color = Some(on_surface); // High emphasis: body text, headings
-        visuals.weak_text_color = Some(on_surface_variant); // Medium emphasis: captions, labels
+        // --- Text ---
+        // override_text_color intentionally unset: M3 custom widgets manage their own text color
+        visuals.weak_text_color = Some(on_surface_variant);
+        visuals.warn_fg_color = tertiary;
+        visuals.error_fg_color = error;
 
-        // --- Widget States (noninteractive/inactive/hovered/active) ---
-        // Noninteractive: Disabled or static elements
+        // --- Widget: noninteractive (disabled / static) ---
         visuals.widgets.noninteractive.bg_fill = surface;
+        visuals.widgets.noninteractive.weak_bg_fill = surface_variant;
+        visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, outline_variant);
         visuals.widgets.noninteractive.fg_stroke.color = on_surface;
 
-        // Inactive: Default resting state (highest container for subtle elevation)
+        // --- Widget: inactive (default resting state) ---
         visuals.widgets.inactive.bg_fill = surface_container_highest;
+        visuals.widgets.inactive.weak_bg_fill = surface_container;
+        visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, outline);
         visuals.widgets.inactive.fg_stroke.color = on_surface;
 
-        // Hovered: Mouse-over state (high container for depth)
+        // --- Widget: hovered ---
         visuals.widgets.hovered.bg_fill = surface_container_high;
+        visuals.widgets.hovered.weak_bg_fill = surface_container_high;
+        visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, outline);
         visuals.widgets.hovered.fg_stroke.color = on_surface;
 
-        // Active: Pressed/selected state (primary brand color for emphasis)
+        // --- Widget: active (pressed / selected) ---
         visuals.widgets.active.bg_fill = primary;
-        // Note: Uses onSurface (not onPrimary) so .strong() text is visible on normal backgrounds
-        // Material Design buttons handle their own onPrimary text color internally
+        visuals.widgets.active.weak_bg_fill = primary_container;
+        visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0, primary);
         visuals.widgets.active.fg_stroke.color = on_surface;
 
-        // --- Background Surfaces (window/panel/extreme) ---
-        // Window: Main application surface
+        // --- Widget: open (expanded menus / combo boxes) ---
+        visuals.widgets.open.bg_fill = surface_container_low;
+        visuals.widgets.open.weak_bg_fill = surface_container_low;
+        visuals.widgets.open.bg_stroke = egui::Stroke::new(1.0, outline);
+        visuals.widgets.open.fg_stroke = egui::Stroke::new(1.0, on_surface);
+
+        // --- Backgrounds ---
         visuals.window_fill = surface;
-        // Panel: Mid-tier container for content sections
         visuals.panel_fill = surface_container;
-        // Extreme: Lowest tier for maximum depth/background layers
+        visuals.faint_bg_color = surface_container_low;
         visuals.extreme_bg_color = surface_container_lowest;
+
+        // --- Windows & popups ---
+        visuals.window_stroke = egui::Stroke::new(1.0, outline_variant);
+        visuals.window_shadow.color = shadow;
+        visuals.popup_shadow.color = shadow;
+
+        // --- Cursor & input ---
+        visuals.text_cursor.stroke = egui::Stroke::new(2.0, primary);
+        visuals.slider_trailing_fill = true;
 
         ctx.set_visuals(visuals);
     }
