@@ -758,11 +758,11 @@ fn text_rect_with(
 }
 
 /// An icon button: a 48 dp target with a 40 dp state-layer circle.
-fn icon_button(
+fn icon_button<'a>(
     ui: &mut Ui,
     target: Rect,
     id: Id,
-    icon: &Icon,
+    icon: impl Into<crate::glyphs::Mark<'a>>,
     label: &str,
     tint: Color32,
 ) -> Response {
@@ -782,7 +782,13 @@ fn icon_button(
         InteractionState::from_response(&response),
     );
     let icon_rect = Rect::from_center_size(target.center(), Vec2::splat(ICON_SIZE));
-    paint_icon(painter, icon_rect, icon, &SymbolOptions::default(), tint);
+    crate::glyphs::paint_mark(
+        painter,
+        icon_rect,
+        icon.into(),
+        &SymbolOptions::default(),
+        tint,
+    );
     if response.has_focus() {
         // `IconButtonTokens.FocusIndicatorColor`: `secondary`.
         let ring = MaterialTheme::of(ui.ctx()).color(ColorRole::Secondary);
@@ -1095,7 +1101,7 @@ impl View<'_> {
             ui,
             icon_target(header, EDGE_SPACE, false, dir),
             back_id,
-            &Icon::from("arrow_back"),
+            crate::glyphs::Glyph::ArrowBack,
             "Back",
             theme.color(ColorRole::OnSurface),
         );
@@ -1117,7 +1123,7 @@ impl View<'_> {
                 ui,
                 icon_target(header, trailing_offset(slot), true, dir),
                 clear_id,
-                &Icon::from("close"),
+                crate::glyphs::Glyph::Close,
                 "Clear search",
                 // `SearchViewTokens.HeaderTrailingIconColor`.
                 theme.color(ColorRole::OnSurfaceVariant),

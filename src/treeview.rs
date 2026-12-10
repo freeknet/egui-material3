@@ -457,17 +457,19 @@ impl<'a> Widget for MaterialTreeView<'a> {
                 );
             }
             if has_chevron {
-                let name = match (expanded, direction) {
-                    (true, LayoutDirection::Ltr | LayoutDirection::Rtl) => "expand_more",
-                    (false, LayoutDirection::Ltr) => "chevron_right",
-                    (false, LayoutDirection::Rtl) => "chevron_left",
+                let (glyph, mirrored) = match (expanded, direction) {
+                    (true, LayoutDirection::Ltr | LayoutDirection::Rtl) => {
+                        (crate::glyphs::Glyph::ExpandMore, false)
+                    }
+                    (false, LayoutDirection::Ltr) => (crate::glyphs::Glyph::ChevronRight, false),
+                    (false, LayoutDirection::Rtl) => (crate::glyphs::Glyph::ChevronRight, true),
                 };
-                painter.text(
-                    chevron_rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    material_symbol_text(name),
-                    egui::FontId::proportional(CHEVRON_SIZE),
+                crate::glyphs::paint(
+                    painter,
+                    Rect::from_center_size(chevron_rect.center(), Vec2::splat(CHEVRON_SIZE)),
+                    glyph,
                     icon_color,
+                    mirrored,
                 );
             }
             let mut x = content_left + CHEVRON_SIZE + GAP / 2.0;

@@ -187,6 +187,7 @@ pub mod fab;
 pub mod fab_menu;
 pub mod floating_toolbar;
 pub mod fonts;
+mod glyphs;
 pub mod icon;
 pub mod iconbutton;
 pub mod image_utils;
