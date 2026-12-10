@@ -324,7 +324,7 @@ impl<'a> MaterialSelect<'a> {
         self
     }
 
-    /// Fill the available width instead of the fixed width (default 200).
+    /// Fill the available width, even when [`Self::width`] is set.
     pub fn fill_width(mut self, fill: bool) -> Self {
         self.fill_width = fill;
         self
@@ -354,7 +354,7 @@ impl<'a> MaterialSelect<'a> {
         self
     }
 
-    /// Set a fixed width for the select component (default 200).
+    /// Set a fixed width for the select component (default: the available width).
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self
