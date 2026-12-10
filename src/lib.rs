@@ -201,6 +201,7 @@ pub mod divider;
 pub mod drawer;
 #[cfg(feature = "spreadsheet")]
 pub mod egui_smol;
+pub mod expansion;
 pub mod fab;
 pub mod fab_menu;
 pub mod floating_toolbar;
@@ -309,6 +310,7 @@ pub use {
         DrawerHeader, DrawerItem, DrawerSection, DrawerThemeData, DrawerVariant, MaterialDrawer,
     },
     egui::TextEdit, // Re-export egui's TextEdit
+    expansion::{ExpansionResponse, MaterialExpansion},
     fab::{
         fab_primary, fab_primary_container, fab_secondary, fab_secondary_container, fab_surface,
         fab_tertiary, fab_tertiary_container, ExtendedFabMetrics, FabMetrics, FabSize, FabVariant,
