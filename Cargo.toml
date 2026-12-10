@@ -153,6 +153,11 @@ name = "quickstart"
 path = "examples/quickstart.rs"
 required-features = ["eframe-backend"]
 
+[[example]]
+name = "screenshots"
+path = "examples/screenshots.rs"
+required-features = ["eframe-backend"]
+
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
