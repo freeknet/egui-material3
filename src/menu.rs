@@ -360,7 +360,8 @@ pub struct MenuBarThemeData {
 /// - `hover_overlay_opacity`: `0.08`
 /// - `pressed_overlay_opacity`: `0.10`
 /// - `min_height`: `48.0`
-/// - `icon_size`: `24.0`
+/// - `icon_size`: `24.0` at the default density, smaller in a denser theme
+///   ([`Density::icon_size`](crate::Density::icon_size))
 /// - `padding_horizontal`: `12.0`
 #[derive(Clone, Debug, Default)]
 pub struct MenuButtonThemeData {
@@ -446,7 +447,13 @@ impl MenuButtonThemeData {
                 })
                 .max(0.0),
             type_scale: theme.scale(),
-            icon_size: self.icon_size.unwrap_or(default_icon).max(0.0),
+            // Without an `icon_size` of its own the icon follows the theme's
+            // density too: 24 dp (20 dp Expressive) at most, 20 dp from -1
+            // to -3 and 18 dp at -4 and -5 (`Density::icon_size`).
+            icon_size: self
+                .icon_size
+                .unwrap_or_else(|| f32::min(default_icon, theme.density.icon_size()))
+                .max(0.0),
             padding_horizontal: self
                 .padding_horizontal
                 .unwrap_or(ITEM_HORIZONTAL_PADDING)
@@ -3387,6 +3394,42 @@ mod id_tests {
             "wraps backward"
         );
         assert_eq!(next_enabled(&entries, None, -1), Some(3), "last enabled");
+    }
+
+    #[test]
+    fn item_icon_size_follows_the_theme_density() {
+        use crate::Density;
+        for (steps, baseline, expressive) in [
+            (0, 24.0, 20.0),
+            (-1, 20.0, 20.0),
+            (-3, 20.0, 20.0),
+            (-4, 18.0, 18.0),
+            (-5, 18.0, 18.0),
+        ] {
+            let theme = MaterialTheme::baseline(false).with_density(Density::new(steps));
+            let data = MenuButtonThemeData::default();
+            assert_eq!(
+                data.resolve(&theme, MenuVariant::Baseline).icon_size,
+                baseline,
+                "a baseline menu item's icon at theme density {steps}"
+            );
+            assert_eq!(
+                data.resolve(&theme, MenuVariant::Standard).icon_size,
+                expressive,
+                "an expressive menu item's icon at theme density {steps}"
+            );
+        }
+        // An explicit icon_size beats the theme.
+        let theme = MaterialTheme::baseline(false).with_density(Density::new(-4));
+        let data = MenuButtonThemeData {
+            icon_size: Some(24.0),
+            ..Default::default()
+        };
+        assert_eq!(
+            data.resolve(&theme, MenuVariant::Baseline).icon_size,
+            24.0,
+            "an explicit icon_size wins"
+        );
     }
 
     #[test]
