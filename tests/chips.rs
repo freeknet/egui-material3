@@ -755,3 +755,30 @@ fn a_display_only_chip_is_text_not_a_button() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn desired_size_matches_the_drawn_chip() -> TestResult {
+    let mut driver = Driver::new();
+    let mut on = true;
+    let mut sizes = Vec::new();
+    driver.frame(vec![], &mut |ui| {
+        let chips = [
+            assist_chip("Assist").leading_icon("settings"),
+            MaterialChip::assist("Status").display_only(true),
+            input_chip("tag").removable(true),
+            filter_chip("Picked", &mut on),
+        ];
+        for chip in chips {
+            let predicted = chip.desired_size(ui);
+            let drawn = ui.add(chip).rect.size();
+            sizes.push((predicted, drawn));
+        }
+    });
+    for (predicted, drawn) in sizes {
+        assert!(
+            (predicted - drawn).length() < 0.01,
+            "predicted {predicted:?}, drawn {drawn:?}"
+        );
+    }
+    Ok(())
+}

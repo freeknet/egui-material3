@@ -263,6 +263,30 @@ impl<'a> MaterialChip<'a> {
         self
     }
 
+    /// The size this chip will take in `ui`, as it would be drawn now (a
+    /// selected filter chip includes its check mark), so a row can leave
+    /// out a chip it has no room for instead of drawing it under its
+    /// neighbours.
+    pub fn desired_size(&self, ui: &Ui) -> Vec2 {
+        let selected = self.variant.is_selectable() && self.selected.as_deref().is_some_and(|s| *s);
+        let check = self.variant == ChipVariant::Filter && selected;
+        let leading = if check {
+            Some(ICON_SIZE)
+        } else if self.leading.is_some() {
+            Some(if self.avatar { AVATAR_SIZE } else { ICON_SIZE })
+        } else {
+            None
+        };
+        let layout = ChipLayout::new(
+            self.variant,
+            leading,
+            self.avatar && !check,
+            self.removable,
+            label_galley(ui, &self.text).size().x,
+        );
+        Vec2::new(layout.width, chip_height(ui, self.is_small))
+    }
+
     /// An assist chip: a contextual action or piece of information.
     pub fn assist(text: impl Into<String>) -> Self {
         Self::new(text, ChipVariant::Assist)
@@ -735,6 +759,36 @@ fn paint_close(ui: &Ui, rect: Rect, color: Color32) {
     );
 }
 
+/// The label: LabelLarge (`LabelTextFont`), unless the caller set an
+/// explicit text style for this ui. The colour is filled in at paint time,
+/// once the interaction state is known.
+fn label_galley(ui: &Ui, text: &str) -> Arc<egui::Galley> {
+    let job = match ui.style().override_text_style.clone() {
+        Some(style) => LayoutJob::simple_singleline(
+            text.to_owned(),
+            style.resolve(ui.style()),
+            Color32::PLACEHOLDER,
+        ),
+        None => {
+            TypeRole::LabelLarge
+                .style()
+                .layout_job(ui.ctx(), text.to_owned(), Color32::PLACEHOLDER)
+        }
+    };
+    ui.painter().layout_job(job)
+}
+
+/// `.small()` is an explicit size; otherwise the theme's density takes 4 dp
+/// per step off the 32 dp container, down to 24 dp.
+fn chip_height(ui: &Ui, is_small: bool) -> f32 {
+    if is_small {
+        SMALL_HEIGHT
+    } else {
+        Density::new(MaterialTheme::resolve_density(ui.ctx(), None))
+            .shrink(CONTAINER_HEIGHT, SMALL_HEIGHT)
+    }
+}
+
 fn show_chip(chip: MaterialChip<'_>, ui: &mut Ui) -> ChipResponse {
     let MaterialChip {
         text,
@@ -758,31 +812,8 @@ fn show_chip(chip: MaterialChip<'_>, ui: &mut Ui) -> ChipResponse {
     let selectable = variant.is_selectable() && selected.is_some();
     let was_selected = selectable && selected.as_deref().is_some_and(|s| *s);
 
-    // The label: LabelLarge (`LabelTextFont`), unless the caller set an
-    // explicit text style for this ui. The colour is filled in at paint
-    // time, once the interaction state is known.
-    let job = match ui.style().override_text_style.clone() {
-        Some(style) => LayoutJob::simple_singleline(
-            text.clone(),
-            style.resolve(ui.style()),
-            Color32::PLACEHOLDER,
-        ),
-        None => {
-            TypeRole::LabelLarge
-                .style()
-                .layout_job(ui.ctx(), text.clone(), Color32::PLACEHOLDER)
-        }
-    };
-    let galley = ui.painter().layout_job(job);
-
-    // `.small()` is an explicit size; otherwise the theme's density takes 4 dp
-    // per step off the 32 dp container, down to 24 dp.
-    let height = if is_small {
-        SMALL_HEIGHT
-    } else {
-        Density::new(MaterialTheme::resolve_density(ui.ctx(), None))
-            .shrink(CONTAINER_HEIGHT, SMALL_HEIGHT)
-    };
+    let galley = label_galley(ui, &text);
+    let height = chip_height(ui, is_small);
     // A selected filter chip shows a check mark, so its leading slot is
     // filled; the check mark is an icon, never an avatar.
     let shows_check = |is_selected: bool| variant == ChipVariant::Filter && is_selected;
