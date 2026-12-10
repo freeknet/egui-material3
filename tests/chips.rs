@@ -689,3 +689,69 @@ fn variants_and_states_snapshot() -> TestResult {
     }
     Ok(())
 }
+
+// ---------------------------------------------------------------------------
+// App colours and display-only chips
+
+#[test]
+fn caller_colours_replace_the_variants() -> TestResult {
+    let mut driver = Driver::new();
+    let wash = Color32::from_rgba_unmultiplied(200, 40, 40, 38);
+    let ink = Color32::from_rgb(200, 40, 40);
+    let (rect, shapes) = draw(&mut driver, vec![], &mut || {
+        assist_chip("Live").container_color(wash).content_color(ink)
+    });
+    let painted = at(&shapes, rect);
+    assert!(
+        painted.iter().any(|r| r.fill == wash),
+        "the container takes the caller's colour: {painted:?}"
+    );
+    assert!(
+        painted.iter().all(|r| r.stroke.width == 0.0),
+        "and drops the outline: {painted:?}"
+    );
+    assert_eq!(
+        label_of(&shapes, "Live")?.fallback_color,
+        ink,
+        "the label takes the content colour"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_display_only_chip_is_text_not_a_button() -> TestResult {
+    let clicked = Cell::new(false);
+    let mut harness = support::harness_for(baseline(), egui::vec2(300.0, 80.0), |ui| {
+        if ui
+            .add(MaterialChip::assist("3 cues").display_only(true))
+            .clicked()
+        {
+            clicked.set(true);
+        }
+    });
+    harness.run();
+    let node = harness.get_by_label("3 cues");
+    assert_eq!(
+        node.accesskit_node().role(),
+        Role::Label,
+        "announced as text"
+    );
+    node.click();
+    harness.run();
+    drop(harness);
+    assert!(!clicked.get(), "a display-only chip takes no clicks");
+
+    // No state layer under the pointer: hovering paints what resting does.
+    let mut driver = Driver::new();
+    let make = &mut || MaterialChip::assist("3 cues").display_only(true);
+    let (rect, resting) = draw(&mut driver, vec![], make);
+    let hover = vec![Event::PointerMoved(rect.center())];
+    draw(&mut driver, hover, make);
+    let (_, hovered) = draw(&mut driver, vec![], make);
+    assert_eq!(
+        at(&resting, rect).len(),
+        at(&hovered, rect).len(),
+        "hovering adds no state layer"
+    );
+    Ok(())
+}

@@ -208,6 +208,9 @@ pub struct MaterialChip<'a> {
     expressive: bool,
     action: Option<Box<dyn Fn() + 'a>>,
     on_remove: Option<Box<dyn Fn() + 'a>>,
+    container_color: Option<Color32>,
+    content_color: Option<Color32>,
+    display_only: bool,
 }
 
 impl<'a> MaterialChip<'a> {
@@ -227,7 +230,37 @@ impl<'a> MaterialChip<'a> {
             expressive: false,
             action: None,
             on_remove: None,
+            container_color: None,
+            content_color: None,
+            display_only: false,
         }
+    }
+
+    /// Fills the container with `color` in place of the variant's (none,
+    /// or `surfaceContainerLow` when elevated). A container colour drops
+    /// the outline. For a status the app colours itself: a translucent
+    /// wash of the status hue under [`content_color`](Self::content_color)
+    /// in the same hue. Not a Material 3 token.
+    pub fn container_color(mut self, color: Color32) -> Self {
+        self.container_color = Some(color);
+        self
+    }
+
+    /// Draws the label, leading icon and trailing icon in `color` in place
+    /// of the variant's. Disabled chips keep the disabled colours. Not a
+    /// Material 3 token.
+    pub fn content_color(mut self, color: Color32) -> Self {
+        self.content_color = Some(color);
+        self
+    }
+
+    /// A chip that shows information and does nothing when pressed: no
+    /// focus, no state layer or ripple, no pointing hand, and announced as
+    /// text rather than a button. For a count or a status beside a title.
+    /// Material 3 chips are always interactive; this is an extension.
+    pub fn display_only(mut self, display_only: bool) -> Self {
+        self.display_only = display_only;
+        self
     }
 
     /// An assist chip: a contextual action or piece of information.
@@ -717,6 +750,9 @@ fn show_chip(chip: MaterialChip<'_>, ui: &mut Ui) -> ChipResponse {
         expressive,
         action,
         on_remove,
+        container_color,
+        content_color,
+        display_only,
     } = chip;
     let theme = MaterialTheme::of(ui.ctx());
     let selectable = variant.is_selectable() && selected.is_some();
@@ -773,10 +809,12 @@ fn show_chip(chip: MaterialChip<'_>, ui: &mut Ui) -> ChipResponse {
     let set = ChipSet::of(ui);
     let chip_id = ui.next_auto_id();
     let is_tab_stop = set.as_ref().is_none_or(|set| set.is_tab_stop(ui, chip_id));
-    if let Some(set) = &set {
+    if let Some(set) = set.as_ref().filter(|_| !display_only) {
         set.register(ui, chip_id, enabled);
     }
-    let sense = if enabled {
+    let sense = if display_only {
+        Sense::hover()
+    } else if enabled {
         crate::navigation::roving_sense(Sense::click(), is_tab_stop)
     } else if soft_disabled {
         Sense::focusable_noninteractive()
@@ -814,7 +852,7 @@ fn show_chip(chip: MaterialChip<'_>, ui: &mut Ui) -> ChipResponse {
     let removed =
         enabled && removable && (remove.as_ref().is_some_and(Response::clicked) || delete_pressed);
 
-    if response.clicked() && enabled {
+    if response.clicked() && enabled && !display_only {
         if selectable {
             if let Some(selected) = selected.as_deref_mut() {
                 *selected = !*selected;
@@ -832,7 +870,9 @@ fn show_chip(chip: MaterialChip<'_>, ui: &mut Ui) -> ChipResponse {
     }
 
     let is_selected = selectable && selected.as_deref().is_some_and(|s| *s);
-    if selectable {
+    if display_only {
+        response.widget_info(|| egui::WidgetInfo::labeled(Role::Label, enabled, &text));
+    } else if selectable {
         crate::a11y::toggle(&response, Role::CheckBox, enabled, &text, is_selected);
     } else {
         crate::a11y::button(&response, enabled, &text);
@@ -847,8 +887,23 @@ fn show_chip(chip: MaterialChip<'_>, ui: &mut Ui) -> ChipResponse {
     } else {
         was_selected
     };
-    let state = InteractionState::from_response(&response);
-    let colors = chip_colors(&theme, variant, is_selected, elevated, enabled);
+    let state = if display_only {
+        InteractionState::default()
+    } else {
+        InteractionState::from_response(&response)
+    };
+    let mut colors = chip_colors(&theme, variant, is_selected, elevated, enabled);
+    if enabled {
+        if let Some(container) = container_color {
+            colors.container = container;
+            colors.outline = None;
+        }
+        if let Some(content) = content_color {
+            colors.label = content;
+            colors.leading = content;
+            colors.trailing = content;
+        }
+    }
     let target = target_radius(expressive, is_selected, state.pressed, height);
     let radius = if expressive {
         animate_value_with_spring(
@@ -880,7 +935,16 @@ fn show_chip(chip: MaterialChip<'_>, ui: &mut Ui) -> ChipResponse {
             theme.color(ColorRole::Shadow),
         );
         painter.rect_filled(rect, corner_radius, colors.container);
-        paint_state_layer_with_ripple(painter, &response, rect, corner_radius, colors.label, state);
+        if !display_only {
+            paint_state_layer_with_ripple(
+                painter,
+                &response,
+                rect,
+                corner_radius,
+                colors.label,
+                state,
+            );
+        }
         if let Some(outline) = colors.outline {
             painter.rect_stroke(
                 rect,
