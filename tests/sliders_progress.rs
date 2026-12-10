@@ -555,6 +555,113 @@ fn disabled_slider_reports_disabled_and_ignores_input() {
     assert_eq!(value, 30.0, "a disabled slider keeps its value");
 }
 
+#[test]
+fn value_format_and_width_shape_the_side_label() -> TestResult {
+    let mut driver = Driver::new();
+    let mut value = 0.75_f32;
+    let mut rect = Rect::NOTHING;
+    let shapes = driver.frame(0.016, Vec::new(), &mut |ui| {
+        rect = ui
+            .add(
+                MaterialSlider::new(&mut value, 0.0..=1.0)
+                    .width(200.0)
+                    .value_width(56.0)
+                    .value_format(|v| format!("{:.0}%", v * 100.0)),
+            )
+            .rect;
+    });
+    let texts: Vec<String> = flatten(&shapes)
+        .into_iter()
+        .filter_map(|s| match s {
+            PaintShape::Text(t) => Some(t.galley.text().to_owned()),
+            PaintShape::Noop
+            | PaintShape::Clear(_)
+            | PaintShape::Vec(_)
+            | PaintShape::Circle(_)
+            | PaintShape::Ellipse(_)
+            | PaintShape::LineSegment { .. }
+            | PaintShape::Path(_)
+            | PaintShape::Rect(_)
+            | PaintShape::Mesh(_)
+            | PaintShape::QuadraticBezier(_)
+            | PaintShape::CubicBezier(_)
+            | PaintShape::Band(_)
+            | PaintShape::Callback(_) => None,
+        })
+        .collect();
+    assert!(
+        texts.iter().any(|t| t == "75%"),
+        "the formatted value is drawn: {texts:?}"
+    );
+    assert!(
+        (rect.width() - 256.0).abs() < 0.5,
+        "the track's 200 plus the 56 asked for beside it: {rect:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn theme_density_shortens_the_handle() -> TestResult {
+    for (steps, height) in [(0_i8, 44.0_f32), (-3, 32.0), (-4, 28.0), (-5, 24.0)] {
+        let mut driver = Driver::new();
+        MaterialTheme::set(
+            &driver.ctx,
+            MaterialTheme::baseline(false).with_density(egui_material3::Density::new(steps)),
+        );
+        let mut value = 0.5_f32;
+        let mut rect = Rect::NOTHING;
+        driver.frame(0.016, Vec::new(), &mut |ui| {
+            rect = ui
+                .add(
+                    MaterialSlider::new(&mut value, 0.0..=1.0)
+                        .width(200.0)
+                        .show_value(false),
+                )
+                .rect;
+        });
+        assert!(
+            (rect.height() - height).abs() < 0.5,
+            "density {steps}: a {height} dp slider, got {rect:?}"
+        );
+    }
+    let mut driver = Driver::new();
+    let mut value = 0.5_f32;
+    let mut rect = Rect::NOTHING;
+    driver.frame(0.016, Vec::new(), &mut |ui| {
+        rect = ui
+            .add(
+                MaterialSlider::new(&mut value, 0.0..=1.0)
+                    .size(SliderSize::Medium)
+                    .density(-4)
+                    .show_value(false),
+            )
+            .rect;
+    });
+    assert!(
+        (rect.height() - 52.0).abs() < 0.5,
+        "a Medium handle frames its icon and keeps 52 dp: {rect:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn accessible_label_names_an_untitled_slider() {
+    let mut value = 20.0_f32;
+    let harness = support::harness_for(
+        MaterialTheme::baseline(false),
+        egui::vec2(400.0, 100.0),
+        |ui| {
+            ui.add(
+                MaterialSlider::new(&mut value, 0.0..=100.0)
+                    .show_value(false)
+                    .accessible_label("Brightness"),
+            );
+        },
+    );
+    let node = harness.get_by_label("Brightness");
+    assert_eq!(node.accesskit_node().role(), Role::Slider, "slider role");
+}
+
 // ---------------------------------------------------------------------------
 // Progress
 
