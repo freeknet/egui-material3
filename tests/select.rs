@@ -22,7 +22,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use egui_material3::tokens::ColorRole;
-use egui_material3::{MaterialSelect, MaterialTheme, SelectVariant};
+use egui_material3::{Density, MaterialSelect, MaterialTheme, SelectVariant};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -265,6 +265,45 @@ fn select_geometry_and_menu_tokens() -> TestResult {
         field.get().bottom(),
         "menu opens below the field"
     );
+    Ok(())
+}
+
+#[test]
+fn menu_rows_follow_the_field_height() -> TestResult {
+    // (compact, theme density, field height, row height)
+    let cases = [
+        (None, 0, 56.0, 48.0),
+        (Some(false), -4, 56.0, 48.0),
+        (Some(true), 0, 32.0, 32.0),
+        (None, -1, 48.0, 48.0),
+        (None, -2, 40.0, 40.0),
+        (None, -4, 28.0, 28.0),
+        (None, -5, 24.0, 24.0),
+    ];
+    for (compact, density, field_height, row_height) in cases {
+        let theme = MaterialTheme::baseline(false).with_density(Density::new(density));
+        let field = Cell::new(egui::Rect::NOTHING);
+        let mut selected = None;
+        let mut harness = support::harness_for(theme, egui::vec2(320.0, 400.0), |ui| {
+            let select = fruits(&mut selected);
+            let select = match compact {
+                Some(compact) => select.compact(compact),
+                None => select,
+            };
+            field.set(ui.add(select).rect);
+        });
+        let case = format!("compact {compact:?}, density {density}");
+        assert_eq!(field.get().height(), field_height, "{case}: field height");
+        harness.get_by_label("Fruit").click();
+        harness.run();
+        for fruit in FRUITS {
+            let row = harness
+                .query_by_role_and_label(Role::ListBoxOption, fruit)
+                .ok_or(format!("{case}: a {fruit} row"))?
+                .rect();
+            assert_eq!(row.height(), row_height, "{case}: the {fruit} row");
+        }
+    }
     Ok(())
 }
 

@@ -51,8 +51,11 @@ pub const MENU_CORNER_RADIUS: f32 = 4.0;
 /// `DropdownMenuVerticalPadding`: space above the first and below the last
 /// item.
 pub const MENU_VERTICAL_PADDING: f32 = 8.0;
-/// `MenuListItemContainerHeight`.
+/// `MenuListItemContainerHeight`: the menu row height at the default
+/// density. A denser field gets shorter rows ([`menu_row_height`]).
 pub const MENU_ITEM_HEIGHT: f32 = 48.0;
+/// The shortest menu row, under the densest field: not a token.
+const MIN_MENU_ITEM_HEIGHT: f32 = 24.0;
 /// `DropdownMenuItemHorizontalPadding`.
 pub const MENU_ITEM_HORIZONTAL_PADDING: f32 = 12.0;
 /// Typed characters within this many seconds of each other build one
@@ -500,13 +503,21 @@ fn step_highlight(visible: &[usize], highlighted: Option<usize>, step: isize) ->
     visible.get(next).copied()
 }
 
-/// The height of an option's menu row: 48 dp (`MenuListItemContainerHeight`),
-/// plus a BodySmall line when its description is painted inline.
-fn item_height(ctx: &Context, option: &SelectOption, inline_descriptions: bool) -> f32 {
+/// The menu row height for a field `field_height` tall: the field's own
+/// container height, within 24..=48 dp. Rows are 48 dp
+/// (`MenuListItemContainerHeight`) under a default 56 dp field and match a
+/// dense or compact field, so a 32 dp dropdown opens 32 dp rows.
+pub fn menu_row_height(field_height: f32) -> f32 {
+    field_height.clamp(MIN_MENU_ITEM_HEIGHT, MENU_ITEM_HEIGHT)
+}
+
+/// The height of an option's menu row: `row`, plus a BodySmall line when
+/// its description is painted inline.
+fn item_height(ctx: &Context, option: &SelectOption, inline_descriptions: bool, row: f32) -> f32 {
     if inline_descriptions && option.description.is_some() {
-        MENU_ITEM_HEIGHT + TypeRole::BodySmall.style().scaled(ctx).line_height
+        row + TypeRole::BodySmall.style().scaled(ctx).line_height
     } else {
-        MENU_ITEM_HEIGHT
+        row
     }
 }
 
@@ -548,6 +559,7 @@ impl Widget for MaterialSelect<'_> {
             None => container_height_for_density(MaterialTheme::resolve_density(&ctx, None)),
         };
         let dense = height < 56.0;
+        let row_height = menu_row_height(height);
         let body_line_height = body.scaled(&ctx).line_height;
         let supporting = self.error_text.as_deref().or(self.helper_text.as_deref());
         let supporting_height = if supporting.is_some() {
@@ -924,11 +936,12 @@ impl Widget for MaterialSelect<'_> {
                 visible
                     .iter()
                     .filter_map(|&i| self.options.get(i))
-                    .map(|o| item_height(&ctx, o, self.inline_descriptions))
+                    .map(|o| item_height(&ctx, o, self.inline_descriptions, row_height))
                     .sum(),
                 self.menu_width.unwrap_or(width),
                 self.menu_max_height,
                 self.menu_alignment,
+                row_height,
             );
             state.menu_rect = Some(menu.rect);
             let radius = self.border_radius.unwrap_or(MENU_CORNER_RADIUS);
@@ -971,7 +984,12 @@ impl Widget for MaterialSelect<'_> {
                                     let (item_rect, item) = ui.allocate_exact_size(
                                         Vec2::new(
                                             list_rect.width(),
-                                            item_height(&ctx, option, self.inline_descriptions),
+                                            item_height(
+                                                &ctx,
+                                                option,
+                                                self.inline_descriptions,
+                                                row_height,
+                                            ),
                                         ),
                                         Sense::CLICK,
                                     );
@@ -1179,14 +1197,15 @@ impl MenuLayout {
         width: f32,
         max_height: Option<f32>,
         alignment: MenuAlignment,
+        row_height: f32,
     ) -> Self {
         let screen = ctx.content_rect().shrink(MENU_SCREEN_MARGIN);
         let full = content_height + 2.0 * MENU_VERTICAL_PADDING;
-        let wanted = max_height.map_or(full, |max| full.min(max.max(MENU_ITEM_HEIGHT)));
+        let wanted = max_height.map_or(full, |max| full.min(max.max(row_height)));
         let below = (screen.bottom() - field.bottom()).max(0.0);
         let above = (field.top() - screen.top()).max(0.0);
         let (top, height) = if wanted <= below || below >= above {
-            let height = wanted.min(below).max(MENU_ITEM_HEIGHT.min(wanted));
+            let height = wanted.min(below).max(row_height.min(wanted));
             (field.bottom(), height)
         } else {
             let height = wanted.min(above);

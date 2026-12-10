@@ -470,6 +470,44 @@ fn suggestion_rows_follow_list_item_heights() -> TestResult {
 }
 
 #[test]
+fn a_shorter_bar_opens_shorter_suggestion_rows() -> TestResult {
+    // (bar height, one-line row, two-line row)
+    for (bar, one_line, two_line) in [(40.0, 40.0, 56.0), (36.0, 36.0, 52.0)] {
+        let query = RefCell::new(String::new());
+        let mut harness = support::harness_for(light(), SIZE, |ui| {
+            let mut query = query.borrow_mut();
+            MaterialSearch::new(ID, &mut query)
+                .height(bar)
+                .suggestions([
+                    Suggestion::new("One line").icon("history"),
+                    Suggestion::new("Two lines").supporting_text("Supporting text"),
+                ])
+                .show(ui);
+        });
+        focus_field(&mut harness)?;
+        let one = harness
+            .query_by_role_and_label(Role::ListBoxOption, "One line")
+            .ok_or("one-line row")?
+            .rect();
+        let two = harness
+            .query_by_role_and_label(Role::ListBoxOption, "Two lines")
+            .ok_or("two-line row")?
+            .rect();
+        assert_eq!(
+            one.height(),
+            one_line,
+            "a {bar} dp bar: one-line rows match it"
+        );
+        assert_eq!(
+            two.height(),
+            two_line,
+            "a {bar} dp bar: two-line rows are 16 dp taller"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn hover_paints_a_state_layer_on_the_bar() -> TestResult {
     let log = Log::default();
     let mut harness = harness(&log, SearchViewMode::Docked, light());
