@@ -17,9 +17,11 @@
 //! `Shape` = `CornerFull`, `LabelTextFont` = `LabelLarge`,
 //! `SelectedContainerColor` = `SecondaryContainer`, selected content
 //! `OnSecondaryContainer`, unselected content `OnSurface`, `OutlineColor` =
-//! `Outline`, disabled content 0.38 and outline 0.12 of `OnSurface`) and
-//! `SegmentedButton.kt` (`IconSpacing` 8 dp, content padding 12 dp,
-//! `ButtonDefaults.MinWidth` 58 dp, segments overlapping by the outline
+//! `Outline`, disabled content 0.38 of `OnSurface`) and `SegmentedButton.kt`
+//! (`SegmentedButtonDefaults.colors`: the disabled outline is `Outline` at
+//! `DisabledOutlineOpacity` 0.12; the checked segment is drawn above its
+//! neighbours, `CheckedZIndexFactor`, so it keeps the edges it shares;
+//! `IconSpacing` 8 dp, content padding 12 dp, `ButtonDefaults.MinWidth` 58 dp, segments overlapping by the outline
 //! width so neighbours share one border).
 //!
 //! Keyboard: Tab reaches the group, Space or Enter activates the focused
@@ -78,7 +80,8 @@ const ICON_SPACING: f32 = 8.0;
 const CONTENT_PADDING: f32 = 12.0;
 /// `ButtonDefaults.MinWidth`: 58 dp, the narrowest segment.
 const MIN_SEGMENT_WIDTH: f32 = 58.0;
-/// `OutlinedSegmentedButtonTokens.DisabledOutlineOpacity`.
+/// `OutlinedSegmentedButtonTokens.DisabledOutlineOpacity`, applied to
+/// `OutlineColor` as `SegmentedButtonDefaults.colors` does.
 const DISABLED_OUTLINE_OPACITY: f32 = 0.12;
 /// Height lost per density step. Compose has no density token for
 /// segmented buttons (an app shrinks one with `Modifier.height`); the 4 dp
@@ -378,7 +381,9 @@ fn segment_colors(theme: &MaterialTheme, selected: bool, enabled: bool) -> Segme
         return SegmentColors {
             container,
             content: on_surface.gamma_multiply(DISABLED_CONTENT_OPACITY),
-            outline: on_surface.gamma_multiply(DISABLED_OUTLINE_OPACITY),
+            outline: theme
+                .color(ColorRole::Outline)
+                .gamma_multiply(DISABLED_OUTLINE_OPACITY),
         };
     }
     SegmentColors {
@@ -580,6 +585,29 @@ impl SegmentedButton<'_> {
         crate::a11y::describe(&response, group_role, self.enabled, &group_label, None);
 
         let selected_index = self.selection.selected_index();
+        let enabled_segments: Vec<bool> = (0..count)
+            .map(|i| segment_enabled(&self.segments, i, self.enabled) && self.selection.can_hold(i))
+            .collect();
+        let is_enabled = |index: usize| enabled_segments.get(index).copied().unwrap_or(false);
+        // Neighbours overlap by the outline width, so each shared edge is
+        // drawn by one of them only, clipped out of the other: the selected
+        // segment's (drawn on top in Compose, `CheckedZIndexFactor`), else a
+        // disabled segment's, so a disabled option recedes instead of
+        // sitting between its neighbours' full-weight edges; between equals,
+        // the left one's. Drawn twice, a faint edge over a full one came out
+        // heavier than either.
+        let rank = |index: usize| match (is_enabled(index), self.selection.is_selected(index)) {
+            (true, true) => 2_u8,
+            (false, _) => 1,
+            (true, false) => 0,
+        };
+        // The logical index of the segment at visual position `visual`.
+        let at_visual = |visual: usize| match theme.layout_direction {
+            LayoutDirection::Ltr => visual,
+            LayoutDirection::Rtl => count - 1 - visual,
+        };
+        // Painted after every segment, so no fill or state layer covers one.
+        let mut outlines: Vec<(Rect, Rect, CornerRadius, Color32)> = Vec::with_capacity(count);
         let mut clicked_segment = None;
         let mut focused_rect = None;
         let mut segment_responses = Vec::with_capacity(count);
@@ -595,8 +623,7 @@ impl SegmentedButton<'_> {
                 ),
                 Vec2::new(segment_width, height),
             );
-            let enabled = segment_enabled(&self.segments, index, self.enabled)
-                && self.selection.can_hold(index);
+            let enabled = is_enabled(index);
             let selected = self.selection.is_selected(index);
             // In a single-select group only the selected segment (or the
             // first, when none is) is a Tab stop; arrows reach the rest.
@@ -632,7 +659,13 @@ impl SegmentedButton<'_> {
             if colors.container != Color32::TRANSPARENT {
                 painter.rect_filled(segment_rect, corners, colors.container);
             }
-            let mut state = InteractionState::from_response(&seg_response);
+            // A disabled segment senses hover (for its hover text) but shows
+            // no state layer.
+            let mut state = if enabled {
+                InteractionState::from_response(&seg_response)
+            } else {
+                InteractionState::default()
+            };
             // A keyboard-activated segment flashes its pressed layer.
             if seg_response.clicked() && !seg_response.hovered() {
                 state.pressed = true;
@@ -658,12 +691,14 @@ impl SegmentedButton<'_> {
                 state.pressed,
                 seg_response.interact_pointer_pos(),
             );
-            painter.rect_stroke(
-                segment_rect,
-                corners,
-                Stroke::new(SEGMENTED_BUTTON_OUTLINE_WIDTH, colors.outline),
-                StrokeKind::Inside,
-            );
+            let mut clip = segment_rect;
+            if visual_index > 0 && rank(at_visual(visual_index - 1)) >= rank(index) {
+                clip.min.x += overlap;
+            }
+            if visual_index + 1 < count && rank(at_visual(visual_index + 1)) > rank(index) {
+                clip.max.x -= overlap;
+            }
+            outlines.push((segment_rect, clip, corners, colors.outline));
             if seg_response.has_focus() {
                 focused_rect = Some((segment_rect, corners));
             }
@@ -742,6 +777,14 @@ impl SegmentedButton<'_> {
                 None => seg_response,
             };
             segment_responses.push(seg_response);
+        }
+        for (segment_rect, clip, corners, color) in outlines {
+            ui.painter().with_clip_rect(clip).rect_stroke(
+                segment_rect,
+                corners,
+                Stroke::new(SEGMENTED_BUTTON_OUTLINE_WIDTH, color),
+                StrokeKind::Inside,
+            );
         }
         if let Some((focus_rect, corners)) = focused_rect {
             crate::paint::paint_focus_ring(

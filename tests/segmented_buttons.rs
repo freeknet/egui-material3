@@ -8,14 +8,15 @@
 //! Segmented buttons (WP-11): the 40 dp height, single and multi
 //! selection by pointer and keyboard (arrows rove; in a single-select group
 //! they move the selection and only the selected segment is a Tab stop),
-//! disabled segments, icon-only segments, the AccessKit tree, and snapshots.
+//! disabled segments (faint outlines painted under their neighbours', no
+//! hover layer), icon-only segments, the AccessKit tree, and snapshots.
 
 mod support;
 
 use std::cell::{Cell, RefCell};
 
 use egui::accesskit::{Role, Toggled};
-use egui::{Key, Vec2};
+use egui::{Color32, Key, Rect, Vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_material3::{MaterialTheme, Segment, SegmentedButton};
 
@@ -401,7 +402,7 @@ fn snapshot(harness: &mut egui_kittest::Harness<'_>, name: &str) -> TestResult {
 #[test]
 fn segmented_button_snapshots() -> TestResult {
     for (name, theme) in support::themes() {
-        let mut harness = support::harness_for(theme, Vec2::new(420.0, 170.0), |ui| {
+        let mut harness = support::harness_for(theme, Vec2::new(420.0, 220.0), |ui| {
             let mut single = 1_usize;
             ui.add(
                 SegmentedButton::single(&mut single)
@@ -417,10 +418,224 @@ fn segmented_button_snapshots() -> TestResult {
                     .enabled(false)
                     .segments(["On", "Off"]),
             );
+            let mut gated = Some(0_usize);
+            ui.add(
+                SegmentedButton::single_optional(&mut gated)
+                    .show_check(false)
+                    .segment("Fast")
+                    .segment(Segment::new("Exact").enabled(false))
+                    .segment(Segment::new("Raw").enabled(false))
+                    .segment("Slow"),
+            );
         });
         harness.key_press(Key::Tab);
         harness.run();
         snapshot(&mut harness, &format!("segmented_button_{name}"))?;
     }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Disabled segments.
+
+/// The 1 dp outline strokes of the last frame, in paint order: each one's
+/// rect, clip rect and colour.
+fn outlines(harness: &egui_kittest::Harness<'_>) -> Vec<(Rect, Rect, Color32)> {
+    harness
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|clipped| {
+            if let egui::Shape::Rect(r) = &clipped.shape {
+                (r.stroke.width == 1.0).then_some((r.rect, clipped.clip_rect, r.stroke.color))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// The index in paint order and colour of the outline painted for `rect`.
+fn outline_of(strokes: &[(Rect, Rect, Color32)], rect: Rect) -> Option<(usize, Rect, Color32)> {
+    strokes
+        .iter()
+        .enumerate()
+        .find(|(_, (r, _, _))| *r == rect)
+        .map(|(i, (_, clip, color))| (i, *clip, *color))
+}
+
+/// Each segment's outline in the last frame, by label: its clip rect and
+/// colour, with the segment's own rect.
+fn outline_by_label(
+    harness: &egui_kittest::Harness<'_>,
+    label: &str,
+) -> Result<(Rect, Rect, Color32), String> {
+    let rect = harness.get_by_label(label).rect();
+    outline_of(&outlines(harness), rect)
+        .map(|(_, clip, color)| (rect, clip, color))
+        .ok_or(format!("{label} has an outline"))
+}
+
+#[test]
+fn a_disabled_segment_recedes_between_its_neighbours() -> TestResult {
+    for (name, theme) in support::themes() {
+        let outline = theme.color(egui_material3::tokens::ColorRole::Outline);
+        let on_surface = theme.color(egui_material3::tokens::ColorRole::OnSurface);
+        // x264 | NVENC (disabled) | AMF, with nothing and then x264 selected.
+        for selected in [None, Some(0_usize)] {
+            let harness = support::harness_for(theme.clone(), size(), |ui| {
+                let mut s = selected;
+                ui.add(
+                    SegmentedButton::single_optional(&mut s)
+                        .show_check(false)
+                        .segment("x264")
+                        .segment(Segment::new("NVENC").enabled(false))
+                        .segment("AMF"),
+                );
+            });
+            let (x264, x264_clip, x264_color) = outline_by_label(&harness, "x264")?;
+            let (nvenc, nvenc_clip, nvenc_color) = outline_by_label(&harness, "NVENC")?;
+            let (amf, amf_clip, amf_color) = outline_by_label(&harness, "AMF")?;
+            // SegmentedButtonDefaults.colors: disabledInactiveBorderColor is
+            // OutlineColor at DisabledOutlineOpacity (0.12).
+            assert_eq!(
+                nvenc_color,
+                outline.gamma_multiply(0.12),
+                "{name}: the disabled outline is Outline at 12 %"
+            );
+            assert_eq!(x264_color, outline, "{name}: enabled outlines are Outline");
+            assert_eq!(amf_color, outline, "{name}: enabled outlines are Outline");
+            // Every shared edge is drawn by one neighbour only.
+            assert_eq!(
+                amf_clip.min.x,
+                amf.min.x + 1.0,
+                "{name} {selected:?}: AMF leaves the edge it shares with NVENC to NVENC's faint outline"
+            );
+            assert_eq!(
+                nvenc_clip.max.x, nvenc.max.x,
+                "{name}: NVENC draws that edge"
+            );
+            match selected {
+                None => {
+                    assert_eq!(
+                        x264_clip.max.x,
+                        x264.max.x - 1.0,
+                        "{name}: x264 leaves its edge with NVENC to NVENC too"
+                    );
+                    assert_eq!(nvenc_clip.min.x, nvenc.min.x, "{name}: which draws it");
+                }
+                Some(_) => {
+                    assert_eq!(
+                        x264_clip.max.x,
+                        x264.max.x,
+                        "{name}: a selected segment keeps its edges (Compose's CheckedZIndexFactor)"
+                    );
+                    assert_eq!(
+                        nvenc_clip.min.x,
+                        nvenc.min.x + 1.0,
+                        "{name}: so NVENC does not draw over it"
+                    );
+                }
+            }
+            let label = harness
+                .output()
+                .shapes
+                .iter()
+                .find_map(|clipped| {
+                    if let egui::Shape::Text(t) = &clipped.shape {
+                        (t.galley.text() == "NVENC").then(|| t.clone())
+                    } else {
+                        None
+                    }
+                })
+                .ok_or(format!("{name}: the NVENC label is painted"))?;
+            assert_eq!(
+                label.fallback_color,
+                on_surface.gamma_multiply(0.38),
+                "{name}: DisabledLabelTextColor at DisabledLabelTextOpacity (0.38)"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn neighbouring_disabled_segments_draw_their_shared_edge_once() -> TestResult {
+    let harness = support::harness_for(MaterialTheme::baseline(false), size(), |ui| {
+        let mut s = None;
+        ui.add(
+            SegmentedButton::single_optional(&mut s)
+                .segment("x264")
+                .segment(Segment::new("NVENC").enabled(false))
+                .segment(Segment::new("AMF").enabled(false)),
+        );
+    });
+    let (nvenc, nvenc_clip, _) = outline_by_label(&harness, "NVENC")?;
+    let (amf, amf_clip, _) = outline_by_label(&harness, "AMF")?;
+    assert_eq!(nvenc_clip, nvenc, "NVENC draws its whole outline");
+    assert_eq!(
+        amf_clip.min.x,
+        amf.min.x + 1.0,
+        "AMF leaves the edge it shares with NVENC to NVENC: {amf_clip:?} vs {amf:?}"
+    );
+    assert_eq!(amf_clip.max, amf.max, "and draws the rest");
+    Ok(())
+}
+
+#[test]
+fn right_to_left_mirrors_which_neighbour_draws_an_edge() -> TestResult {
+    let theme = MaterialTheme {
+        layout_direction: egui_material3::tokens::LayoutDirection::Rtl,
+        ..MaterialTheme::baseline(false)
+    };
+    let harness = support::harness_for(theme, size(), |ui| {
+        let mut s = None;
+        ui.add(
+            SegmentedButton::single_optional(&mut s)
+                .segment("x264")
+                .segment(Segment::new("NVENC").enabled(false)),
+        );
+    });
+    let (x264, x264_clip, _) = outline_by_label(&harness, "x264")?;
+    let (nvenc, nvenc_clip, _) = outline_by_label(&harness, "NVENC")?;
+    assert!(nvenc.max.x < x264.max.x, "NVENC sits to the left in RTL");
+    assert_eq!(nvenc_clip, nvenc, "NVENC draws the shared edge");
+    assert_eq!(
+        x264_clip.min.x,
+        x264.min.x + 1.0,
+        "x264 leaves its left edge, the shared one, to NVENC"
+    );
+    Ok(())
+}
+
+#[test]
+fn hovering_a_disabled_segment_shows_no_state_layer() -> TestResult {
+    let mut harness = support::harness_for(MaterialTheme::baseline(false), size(), |ui| {
+        let mut s = 0_usize;
+        ui.add(
+            SegmentedButton::single(&mut s)
+                .segment("Fast")
+                .segment(Segment::new("Exact").enabled(false))
+                .segment("Slow"),
+        );
+    });
+    harness.get_by_label("Exact").hover();
+    for _ in 0..10 {
+        harness.step();
+    }
+    let exact = harness.get_by_label("Exact").rect();
+    let layers = harness
+        .output()
+        .shapes
+        .iter()
+        .filter(|clipped| {
+            if let egui::Shape::Rect(r) = &clipped.shape {
+                r.rect == exact && r.fill != Color32::TRANSPARENT
+            } else {
+                false
+            }
+        })
+        .count();
+    assert_eq!(layers, 0, "a disabled segment paints no hover layer");
     Ok(())
 }
