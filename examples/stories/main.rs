@@ -60,6 +60,7 @@ mod toolbar_window;
 mod tooltip_window;
 mod topappbar_window;
 mod treeview_window;
+mod wizard_window;
 
 use actionsheet_window::ActionSheetWindow;
 use badge_window::BadgeWindow;
@@ -101,6 +102,7 @@ use toolbar_window::ToolbarWindow;
 use tooltip_window::TooltipWindow;
 use topappbar_window::TopAppBarWindow;
 use treeview_window::TreeViewWindow;
+use wizard_window::WizardWindow;
 
 fn main() -> Result<(), eframe::Error> {
     // Note: smol async runtime doesn't require explicit initialization
@@ -183,6 +185,7 @@ struct MaterialApp {
     treeview_window: TreeViewWindow,
     segmented_button_window: SegmentedButtonWindow,
     svgemoji_window: SvgEmojiWindow,
+    wizard_window: WizardWindow,
 }
 
 impl Default for MaterialApp {
@@ -231,6 +234,7 @@ impl Default for MaterialApp {
             treeview_window: TreeViewWindow::default(),
             segmented_button_window: SegmentedButtonWindow::default(),
             svgemoji_window: SvgEmojiWindow::default(),
+            wizard_window: WizardWindow::default(),
         }
     }
 }
@@ -264,143 +268,6 @@ impl MaterialApp {
     fn load_theme_file(&mut self) {
         // Open the file dialog to pick a file.
         self.file_dialog.pick_file();
-    }
-
-    /// Apply Material Design 3 theme colors to egui context
-    ///
-    /// # Material Design 3 Color System
-    ///
-    /// Colors are organized into semantic groups following M3 specifications:
-    ///
-    /// ## 1. Accent & Utility Colors
-    /// Drive core branding, actions, and states:
-    /// - **[Key]**: High-emphasis fill (e.g., `primary` for FABs, key actions)
-    /// - **on[Key]**: Text/icon on key color ensuring readable contrast
-    /// - **[Key]Container**: Lower-intensity container for cards, buttons, chips
-    /// - **on[Key]Container**: Text/icon on container color
-    ///
-    /// ## 2. Surfaces & Structural Hierarchy
-    /// Color-based tonal shifts indicate depth (replacing shadows):
-    /// - **surface/onSurface**: Baseline for cards, dialogs, sheets
-    /// - **surfaceContainer[Lowest→Highest]**: 5-tier depth system
-    /// - **outline/outlineVariant**: High/low contrast borders and dividers
-    /// - **surfaceTint**: Transparent primary layer indicating altitude
-    ///
-    /// ## 3. Inverse & Fixed Schemes
-    /// Maintain visual stability across themes:
-    /// - **inverse***: High-contrast snippets (dark snackbars on light theme)
-    /// - **\*Fixed**: Constants across light/dark mode switches
-    ///
-    /// # Light and dark
-    ///
-    /// The colours come from this window's own theme
-    /// (`MaterialTheme::of(ctx)`), which already holds the light or dark
-    /// scheme the settings ask for: no token swapping happens here.
-    fn apply_theme(&self, ctx: &egui::Context) {
-        let m3 = MaterialTheme::of(ctx);
-        let mut visuals = if m3.is_dark {
-            egui::Visuals::dark()
-        } else {
-            egui::Visuals::light()
-        };
-
-        // ============================================================================
-        // FETCH MATERIAL DESIGN 3 COLOR TOKENS (grouped by semantic purpose)
-        // ============================================================================
-
-        // === 1. ACCENT & UTILITY COLORS ===
-        // Primary: Main brand color for FABs, key actions, active states
-        let primary = m3.color(ColorRole::Primary);
-        let primary_container = m3.color(ColorRole::PrimaryContainer);
-        // Tertiary and error back egui's warning and error text
-        let tertiary = m3.color(ColorRole::Tertiary);
-        let error = m3.color(ColorRole::Error);
-
-        // Secondary: Less prominent accents for chips, selection controls
-        let secondary_container = m3.color(ColorRole::SecondaryContainer);
-
-        // === 2. SURFACES & STRUCTURAL HIERARCHY ===
-        // Base surface: Baseline for standalone blocks (cards, dialogs, sheets)
-        let surface = m3.color(ColorRole::Surface);
-        let on_surface = m3.color(ColorRole::OnSurface);
-        let on_surface_variant = m3.color(ColorRole::OnSurfaceVariant);
-        let surface_variant = m3.color(ColorRole::SurfaceVariant);
-
-        // 5-tier container system (Lowest→Highest emphasis)
-        // Lowest: Closest to white (light) or black (dark)
-        // Highest: Maximum relative emphasis/forward prominence
-        let surface_container_lowest = m3.color(ColorRole::SurfaceContainerLowest);
-        let surface_container_low = m3.color(ColorRole::SurfaceContainerLow);
-        let surface_container = m3.color(ColorRole::SurfaceContainer);
-        let surface_container_high = m3.color(ColorRole::SurfaceContainerHigh);
-        let surface_container_highest = m3.color(ColorRole::SurfaceContainerHighest);
-
-        // === 3. BORDERS & SHADOWS ===
-        let outline = m3.color(ColorRole::Outline);
-        let outline_variant = m3.color(ColorRole::OutlineVariant);
-        let shadow = m3.color(ColorRole::Shadow);
-
-        // ============================================================================
-        // APPLY COLORS TO EGUI VISUALS (grouped by UI element type)
-        // ============================================================================
-
-        // --- Selection & Hyperlinks ---
-        visuals.selection.bg_fill = secondary_container;
-        visuals.selection.stroke = egui::Stroke::new(1.0, on_surface);
-        visuals.hyperlink_color = primary;
-
-        // --- Text ---
-        // override_text_color intentionally unset: M3 custom widgets manage their own text color
-        visuals.weak_text_color = Some(on_surface_variant);
-        visuals.warn_fg_color = tertiary;
-        visuals.error_fg_color = error;
-
-        // --- Widget: noninteractive (disabled / static) ---
-        visuals.widgets.noninteractive.bg_fill = surface;
-        visuals.widgets.noninteractive.weak_bg_fill = surface_variant;
-        visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, outline_variant);
-        visuals.widgets.noninteractive.fg_stroke.color = on_surface;
-
-        // --- Widget: inactive (default resting state) ---
-        visuals.widgets.inactive.bg_fill = surface_container_highest;
-        visuals.widgets.inactive.weak_bg_fill = surface_container;
-        visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, outline);
-        visuals.widgets.inactive.fg_stroke.color = on_surface;
-
-        // --- Widget: hovered ---
-        visuals.widgets.hovered.bg_fill = surface_container_high;
-        visuals.widgets.hovered.weak_bg_fill = surface_container_high;
-        visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, outline);
-        visuals.widgets.hovered.fg_stroke.color = on_surface;
-
-        // --- Widget: active (pressed / selected) ---
-        visuals.widgets.active.bg_fill = primary;
-        visuals.widgets.active.weak_bg_fill = primary_container;
-        visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0, primary);
-        visuals.widgets.active.fg_stroke.color = on_surface;
-
-        // --- Widget: open (expanded menus / combo boxes) ---
-        visuals.widgets.open.bg_fill = surface_container_low;
-        visuals.widgets.open.weak_bg_fill = surface_container_low;
-        visuals.widgets.open.bg_stroke = egui::Stroke::new(1.0, outline);
-        visuals.widgets.open.fg_stroke = egui::Stroke::new(1.0, on_surface);
-
-        // --- Backgrounds ---
-        visuals.window_fill = surface;
-        visuals.panel_fill = surface_container;
-        visuals.faint_bg_color = surface_container_low;
-        visuals.extreme_bg_color = surface_container_lowest;
-
-        // --- Windows & popups ---
-        visuals.window_stroke = egui::Stroke::new(1.0, outline_variant);
-        visuals.window_shadow.color = shadow;
-        visuals.popup_shadow.color = shadow;
-
-        // --- Cursor & input ---
-        visuals.text_cursor.stroke = egui::Stroke::new(2.0, primary);
-        visuals.slider_trailing_fill = true;
-
-        ctx.set_visuals(visuals);
     }
 
     /// Close all open demo windows
@@ -441,6 +308,7 @@ impl MaterialApp {
         self.search_window.open = false;
         self.svgemoji_window.open = false;
         self.symbol_window.open = false;
+        self.wizard_window.open = false;
         self.color_pickers_open.clear(); // Also close all color pickers
     }
 }
@@ -448,9 +316,6 @@ impl MaterialApp {
 impl eframe::App for MaterialApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = &ui.ctx().clone();
-        // Apply theme based on settings
-        self.apply_theme(ctx);
-
         // Global ESC key handler to close all sub windows
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.close_all_windows();
@@ -896,6 +761,10 @@ impl eframe::App for MaterialApp {
                         self.treeview_window.open = true;
                     }
 
+                    if ui.add(MaterialButton::filled("Wizard Stories")).clicked() {
+                        self.wizard_window.open = true;
+                    }
+
                     if ui
                         .add(MaterialButton::filled("Segmented Button & Divider Stories"))
                         .clicked()
@@ -955,6 +824,7 @@ impl eframe::App for MaterialApp {
         self.treeview_window.show(ctx);
         self.segmented_button_window.show(ctx);
         self.svgemoji_window.show(ctx);
+        self.wizard_window.show(ctx);
         self.symbol_window.show(ctx);
 
         // let image_bytes = include_bytes!("../../resources/imgur_image.png");
