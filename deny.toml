@@ -9,6 +9,10 @@ all-features = true
 
 [advisories]
 yanked = "warn"
+# Every unmaintained crate in the graph, not only direct dependencies
+# (cargo-deny's default, "workspace"), so the ignores below stay matched
+# and a new transitive one fails the build.
+unmaintained = "all"
 # An entry must say which crate, what pulls it in, why there is no fix, and
 # what would clear it.
 ignore = [
