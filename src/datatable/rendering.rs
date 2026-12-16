@@ -444,6 +444,7 @@ impl<'a> MaterialDataTable<'a> {
         style.visuals.widgets.inactive.fg_stroke.color = on_surface;
         style.visuals.widgets.hovered.fg_stroke.color = on_surface;
         style.visuals.widgets.active.fg_stroke.color = on_surface;
+        style.visuals.striped = true;
         style.visuals.faint_bg_color = stripe_color;
         ui.set_style(style);
 
@@ -1539,6 +1540,7 @@ mod style_tests {
         let marker = egui::Color32::from_rgb(1, 2, 3);
         ctx.global_style_mut(|style| {
             style.visuals.widgets.inactive.bg_fill = marker;
+            style.visuals.striped = false;
         });
         let mut after = None;
         ctx.run_ui(Default::default(), |ui| {
@@ -1555,9 +1557,10 @@ mod style_tests {
             global.widgets.inactive.bg_fill, marker,
             "the global style must keep the app's colours"
         );
+        assert!(!global.striped, "the global style must not become striped");
         assert_eq!(
-            after.map(|v| v.widgets.inactive.bg_fill),
-            Some(marker),
+            after.map(|v| (v.widgets.inactive.bg_fill, v.striped)),
+            Some((marker, false)),
             "widgets after the table must keep the caller's style"
         );
     }
