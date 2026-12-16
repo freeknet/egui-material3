@@ -128,13 +128,15 @@ impl<'a> WizardDialog<'a> {
                 ui.separator();
 
                 // ── Current step body ───────────────────────────────────────
-                let step = {
-                    let mut v = steps;
-                    // swap_remove is O(1); order after removal doesn't matter
-                    // since we immediately drop the vec.
-                    v.swap_remove(current)
-                };
-                (step.content)(ui);
+                // A wizard with no steps has no body. `current` is clamped
+                // to the last step, so it is in range whenever one exists.
+                let mut steps = steps;
+                if current < steps.len() {
+                    // swap_remove is O(1); the order of what is left does
+                    // not matter, since the vec is dropped right after.
+                    let step = steps.swap_remove(current);
+                    (step.content)(ui);
+                }
 
                 // ── Navigation row ──────────────────────────────────────────
                 ui.separator();
@@ -170,5 +172,26 @@ impl<'a> WizardDialog<'a> {
                 });
             })
             .show(ctx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WizardDialog;
+
+    #[test]
+    fn a_wizard_without_steps_shows_without_panicking() {
+        let ctx = egui::Context::default();
+        let mut open = true;
+        // A few frames, so the dialog is past its open animation and has
+        // run its content.
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                WizardDialog::new(egui::Id::unique("empty_wizard"), "Empty", &mut open)
+                    .show(ui.ctx());
+            });
+            output.textures_delta.clear();
+        }
+        assert!(open, "a wizard with no steps stays open");
     }
 }
