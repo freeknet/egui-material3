@@ -578,7 +578,8 @@ fn confirm(ctx: &egui::Context, open: &mut bool) {
 }
 ```
 
-Also `FullScreenDialog`, `BottomSheet` and `SideSheet`.
+Also `FullScreenDialog`, `WizardDialog` (numbered steps with Back, Next and Finish),
+`BottomSheet` and `SideSheet`.
 
 ### Timeline
 
