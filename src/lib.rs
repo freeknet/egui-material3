@@ -250,6 +250,7 @@ pub mod tooltip;
 pub mod topappbar;
 mod transition;
 pub mod treeview;
+pub mod wizard;
 
 // Deprecated FAB items, kept so existing callers compile.
 #[expect(
@@ -404,6 +405,7 @@ pub use {
         TopAppBarScrollBehavior, TopAppBarVariant,
     },
     treeview::{tree_view, MaterialTreeView, TreeViewItem, TreeViewState},
+    wizard::WizardDialog,
 };
 
 #[cfg(feature = "spreadsheet")]
