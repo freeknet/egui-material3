@@ -20,6 +20,7 @@ leak into pull requests sent there.
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets --features ondemand,spreadsheet,svg,system-theme -- -D warnings
 cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --features ondemand,spreadsheet,svg,system-theme --lib --tests --examples
 cargo test --locked --features ondemand,spreadsheet,svg,system-theme --doc
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --features ondemand,spreadsheet,svg,system-theme
@@ -38,10 +39,13 @@ features, and clippy once more with none (no feature is on by default:
 `svg` and `system-theme` keep resvg and dark-light, and the unmaintained
 crates under them, out of downstream builds that do not ask for them;
 gate their code with `cfg(feature = ...)` and give the off path a
-documented fallback). The `svg_*` features
-are not built there: `build.rs` downloads thousands of SVG files from the
-GitHub API for them, which an unauthenticated runner is rate-limited out
-of. Build them locally when you touch `svg_emoji.rs` or `build.rs`.
+documented fallback). The `svg_*` features are compiled by one more
+clippy run on Linux with `--all-features`, but not tested: they embed
+thousands of SVG files, which only add build time to a test run. The
+files are committed under `resources/` (`solar`, `noto`, `twemoji`), so a
+checkout has them and `build.rs` downloads nothing; downloading is opt-in
+(`EGUI_MATERIAL3_DOWNLOAD_SVG=1`) for a build without them, such as from
+the published crate.
 
 `eframe` is a dev-dependency on every desktop target (the examples and
 doctests use it; the library does not): do not make it a normal
