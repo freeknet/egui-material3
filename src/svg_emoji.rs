@@ -67,14 +67,19 @@
 include!(concat!(env!("OUT_DIR"), "/svg_emoji_generated.rs"));
 
 // Helper structures for organized access to icon collections
+/// One embedded SVG icon or emoji.
 #[derive(Debug, Clone)]
 pub struct SvgIcon {
+    /// The icon's name: its file name without the `.svg` extension.
     pub name: &'static str,
+    /// The SVG document, embedded at compile time.
     pub svg_data: &'static str,
 }
 
+/// A set of embedded SVG icons, such as one of the bundled collections.
 #[derive(Debug, Clone)]
 pub struct SvgCollection {
+    /// The icons in the collection.
     pub icons: Vec<SvgIcon>,
 }
 

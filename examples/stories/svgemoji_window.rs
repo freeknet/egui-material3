@@ -380,11 +380,11 @@ impl SvgEmojiWindow {
 
 #[cfg(feature = "svg_emoji")]
 fn truncate_name(name: &str, max_chars: usize) -> String {
-    let mut chars = name.char_indices();
-    let end = chars.nth(max_chars).map(|(i, _)| i).unwrap_or(name.len());
-    if end < name.len() {
-        format!("{}…", &name[..end])
+    let mut chars = name.chars();
+    let kept: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{kept}…")
     } else {
-        name.to_string()
+        kept
     }
 }
