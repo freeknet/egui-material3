@@ -60,16 +60,18 @@ scaffolding for ones that need a `ui`.
 ## Branch model
 
 - **`freeknet`** is the long-lived integration branch, cut from
-  `port/egui-0.37` and moved to egui 0.38 with upstream's `main`. Downstream apps depend on it, and the Material 3 work
-  packages (see the audit: WP-0 foundation first, then WP-1..17) branch
-  from it and merge back into it.
+  `port/egui-0.37` and moved to egui 0.38 with upstream's `main`.
+  Downstream apps depend on it, and the Material 3 work packages (see the
+  audit: WP-0 foundation first, then WP-1..17) branch from it and merge
+  back into it.
 - **Fork-only house rules live only on `freeknet`:** the toolchain pin,
   CI, `deny.toml`, the `[lints]` block, header banners, `Cargo.lock`,
   and these agent docs.
 - **Changes upstream would welcome** (bug fixes, panics, unsafe, clippy,
   doctests, dependency advisories) go on a **topic branch cut from
-  upstream's `main`** (egui 0.38; `port/egui-0.37` for a 0.37 backport) (or stacked on another topic branch when they depend
-  on it), are opened as a PR to `nikescar/egui-material3` from
+  upstream's `main`** (egui 0.38; `port/egui-0.37` for a 0.37 backport),
+  or stacked on another topic branch when they depend on it, are opened
+  as a PR to `nikescar/egui-material3` from
   `freeknet:<branch>`, and are merged into `freeknet` with
   `git merge --no-ff`. Keep each PR focused; follow upstream's commit
   style (`fix(scope): ...`, `feat(scope): ...`, `docs: ...`, `test: ...`).
