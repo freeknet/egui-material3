@@ -21,7 +21,7 @@
 //! are behind the `symbols_rounded` and `symbols_sharp` features. Both
 //! the text and icon fonts are cut by `tools/gen_fonts.py`.
 //!
-//! egui 0.37 can render a variable font at any axis position, so an app
+//! egui 0.37 and later can render a variable font at any axis position, so an app
 //! that ships the full variable font can register it with
 //! [`add_variable_symbols`]; [`MaterialIcon`](crate::icon::MaterialIcon)
 //! then gets exact weight, grade and optical size too. With only the

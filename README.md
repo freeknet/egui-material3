@@ -4,7 +4,7 @@
   <a href="https://crates.io/crates/egui-material3"><img src="https://img.shields.io/crates/v/egui-material3?style=for-the-badge" alt="Crates.io"></a>
   <a href="https://docs.rs/egui-material3"><img src="https://img.shields.io/docsrs/egui-material3?style=for-the-badge" alt="docs.rs"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-blue?style=for-the-badge" alt="License: MIT or Apache-2.0"></a>
-  <a href="#branches-and-versions"><img src="https://img.shields.io/badge/egui-0.37-blueviolet?style=for-the-badge" alt="egui 0.37"></a>
+  <a href="#branches-and-versions"><img src="https://img.shields.io/badge/egui-0.38-blueviolet?style=for-the-badge" alt="egui 0.38"></a>
 </p>
 
 **[Material Design 3](https://m3.material.io/) components and theming for [egui](https://github.com/emilk/egui), in pure Rust.**

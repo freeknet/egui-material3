@@ -334,7 +334,7 @@ impl eframe::App for App {
             .take();
         if let Some(image) = delivered {
             let expected = (shot_size * ctx.pixels_per_point()).round();
-            let got = Vec2::new(image.size[0] as f32, image.size[1] as f32);
+            let got = Vec2::new(image.width() as f32, image.height() as f32);
             if self.waiting_for_capture && (got - expected).length() > 2.0 {
                 // Size changed between request and capture; retry.
                 self.waiting_for_capture = false;
@@ -367,9 +367,9 @@ impl eframe::App for App {
 }
 
 fn save_png(image: &egui::ColorImage, path: &std::path::Path) {
-    let [w, h] = image.size;
+    let [w, h] = image.resolution();
     let bytes: Vec<u8> = image
-        .pixels
+        .pixels()
         .iter()
         .flat_map(|c| {
             let [r, g, b, _] = c.to_srgba_unmultiplied();

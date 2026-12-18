@@ -66,7 +66,7 @@ use crate::tokens::{
     animate_value_with_spring, ColorRole, InteractionState, LayoutDirection, SpringSpec,
     SpringSpeed, TypeRole,
 };
-use crate::MaterialTheme;
+use crate::{Density, MaterialTheme};
 
 /// `SliderTokens.HandleWidth`: 4 dp.
 pub const HANDLE_WIDTH: f32 = 4.0;
@@ -771,7 +771,7 @@ fn allocation(
     metrics: SliderMetrics,
     vertical: bool,
     length: Option<f32>,
-    side_text: bool,
+    label_area: Option<f32>,
 ) -> (Vec2, Vec2) {
     let cross = metrics.handle_height.max(metrics.track_height);
     if vertical {
@@ -779,12 +779,29 @@ fn allocation(
         let size = Vec2::new(cross, length);
         (size, size)
     } else {
-        let extra = if side_text { LABEL_AREA } else { 0.0 };
+        let extra = label_area.unwrap_or(0.0);
         let length = length
             .unwrap_or_else(|| ui.available_width() - extra)
             .max(cross);
         (Vec2::new(length + extra, cross), Vec2::new(length, cross))
     }
+}
+
+/// `size`'s geometry at `density`: the ExtraSmall and Small handles lose
+/// 4 dp per step, down to [`Density::MIN_CONTROL_HEIGHT`]; the larger sizes,
+/// whose handle frames an inset icon, keep theirs.
+fn dense_metrics(size: SliderSize, density: Density) -> SliderMetrics {
+    let mut metrics = size.metrics();
+    match size {
+        SliderSize::ExtraSmall | SliderSize::Small => {
+            metrics.handle_height = density.shrink(
+                metrics.handle_height,
+                Density::MIN_CONTROL_HEIGHT.max(metrics.track_height),
+            );
+        }
+        SliderSize::Medium | SliderSize::Large | SliderSize::ExtraLarge => {}
+    }
+    metrics
 }
 
 /// The handle width for the current interaction state.
@@ -841,7 +858,14 @@ pub struct MaterialSlider<'a> {
     centered: bool,
     vertical: bool,
     inset_icon: Option<String>,
+    value_format: Option<ValueFormat<'a>>,
+    value_width: Option<f32>,
+    accessible_label: Option<String>,
+    density: Option<i8>,
 }
+
+/// Formats a slider's value for its side label and value indicator.
+pub type ValueFormat<'a> = Box<dyn Fn(f32) -> String + 'a>;
 
 impl<'a> MaterialSlider<'a> {
     /// A slider editing `value` within `range`.
@@ -865,7 +889,44 @@ impl<'a> MaterialSlider<'a> {
             centered: false,
             vertical: false,
             inset_icon: None,
+            value_format: None,
+            value_width: None,
+            accessible_label: None,
+            density: None,
         }
+    }
+
+    /// Formats the value shown beside the track and in the value indicator
+    /// (`"75%"`, `"1.20 s"`), in place of the default (no decimals for a
+    /// whole-number step, two otherwise).
+    pub fn value_format(mut self, format: impl Fn(f32) -> String + 'a) -> Self {
+        self.value_format = Some(Box::new(format));
+        self
+    }
+
+    /// The width of the area beside the track that holds the label and
+    /// value, 16 dp gap included. Default 100 dp; a narrow form column
+    /// with a short value wants less.
+    pub fn value_width(mut self, width: f32) -> Self {
+        self.value_width = Some(width.max(0.0));
+        self
+    }
+
+    /// The name screen readers announce, when the slider has no visible
+    /// [`text`](Self::text) (a form row's title names it instead).
+    pub fn accessible_label(mut self, label: impl Into<String>) -> Self {
+        self.accessible_label = Some(label.into());
+        self
+    }
+
+    /// The density of this slider, `-5..=0`, in place of the theme's. It
+    /// shortens the handle of the ExtraSmall and Small sizes by 4 dp per
+    /// step (VisualDensity's step), down to 24 dp
+    /// ([`Density::MIN_CONTROL_HEIGHT`]): 44 dp at `0`, 28 dp at `-4`.
+    /// The track keeps its token height.
+    pub fn density(mut self, density: i8) -> Self {
+        self.density = Some(density);
+        self
     }
 
     /// The label: painted beside a horizontal slider, and its accessible name.
@@ -971,9 +1032,19 @@ impl<'a> MaterialSlider<'a> {
 
 impl Widget for MaterialSlider<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let metrics = self.size.metrics();
+        let metrics = dense_metrics(
+            self.size,
+            Density::new(MaterialTheme::resolve_density(ui.ctx(), self.density)),
+        );
         let side_text = !self.vertical && (self.text.is_some() || self.show_value);
-        let (outer, track_area) = allocation(ui, metrics, self.vertical, self.width, side_text);
+        let label_area = self.value_width.unwrap_or(LABEL_AREA);
+        let (outer, track_area) = allocation(
+            ui,
+            metrics,
+            self.vertical,
+            self.width,
+            side_text.then_some(label_area),
+        );
         let (rect, mut response) = ui.allocate_exact_size(
             outer,
             crate::a11y::sense(self.enabled, Sense::click_and_drag()),
@@ -1012,13 +1083,20 @@ impl Widget for MaterialSlider<'_> {
         crate::a11y::slider(
             &response,
             self.enabled,
-            self.text.as_deref().unwrap_or_default(),
+            self.text
+                .as_deref()
+                .or(self.accessible_label.as_deref())
+                .unwrap_or_default(),
             f64::from(*self.value),
         );
 
         if !ui.is_rect_visible(rect) {
             return response;
         }
+        let format = |value: f32| match &self.value_format {
+            Some(format) => format(value),
+            None => scale.format(value),
+        };
         let theme = MaterialTheme::of(ui.ctx());
         let palette = Palette::new(&theme, self.enabled, self.thumb_color);
         let value = scale.snap(*self.value);
@@ -1083,17 +1161,26 @@ impl Widget for MaterialSlider<'_> {
             }
         }
         let handle_rect = paint_handle(ui, &track, handle, self.thumb_shape, palette.handle);
+        // The desktop ring goes round the whole control, track and value,
+        // as a field's goes round the field: the handle alone is a 4 dp
+        // sliver whose ring would read as a second handle.
+        crate::paint::paint_field_focus_ring(
+            ui.painter(),
+            rect,
+            CornerRadius::same(crate::paint::FIELD_FOCUS_RING_RADIUS),
+            response.has_focus(),
+        );
 
         let shown = self.show_value_indicator
             && self.enabled
             && (response.dragged() || response.has_focus());
         let opacity = value_indicator_opacity(ui.ctx(), response.id, shown);
         if opacity > 0.0 {
-            let text = scale.format(value);
+            let text = format(value);
             paint_value_indicator(ui, response.id, &track, handle_rect, &text, opacity);
         }
         if side_text {
-            let value_text = self.show_value.then(|| scale.format(value));
+            let value_text = self.show_value.then(|| format(value));
             paint_side_text(
                 ui,
                 rect,
@@ -1304,7 +1391,13 @@ impl Widget for MaterialRangeSlider<'_> {
     fn ui(mut self, ui: &mut Ui) -> Response {
         let metrics = self.size.metrics();
         let side_text = !self.vertical && (self.text.is_some() || self.show_values);
-        let (outer, track_area) = allocation(ui, metrics, self.vertical, self.width, side_text);
+        let (outer, track_area) = allocation(
+            ui,
+            metrics,
+            self.vertical,
+            self.width,
+            side_text.then_some(LABEL_AREA),
+        );
         let sense = crate::a11y::sense(self.enabled, Sense::click_and_drag());
         let (rect, mut response) = ui.allocate_exact_size(outer, sense);
         crate::a11y::describe(

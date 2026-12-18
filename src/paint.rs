@@ -152,6 +152,36 @@ pub fn paint_focus_ring_if_focused(
     }
 }
 
+/// Paints the focus ring outside `rect` when `focused` and the theme asks
+/// for rings on the controls Compose leaves without one
+/// ([`MaterialTheme::focus_rings`](crate::MaterialTheme::focus_rings)):
+/// text fields, selects, number fields and sliders.
+pub fn paint_field_focus_ring(
+    painter: &Painter,
+    rect: Rect,
+    corner_radius: impl Into<CornerRadius>,
+    focused: bool,
+) {
+    if !focused {
+        return;
+    }
+    let theme = crate::MaterialTheme::of(painter.ctx());
+    if theme.focus_rings {
+        paint_focus_ring(
+            painter,
+            rect,
+            corner_radius,
+            theme.color(ColorRole::Secondary),
+        );
+    }
+}
+
+/// The corner radius of a text field's focus ring: the field's extra-small
+/// shape (`TextFieldTokens` / `OutlinedTextFieldTokens.ContainerShape`,
+/// `CornerExtraSmall`, 4 dp) on every corner, so the ring reads as one
+/// outline round the filled field too.
+pub const FIELD_FOCUS_RING_RADIUS: u8 = 4;
+
 /// Paints the state layer of the widget `id` for `state`, fading between
 /// states on Compose's timings ([`animate_state_layer`]). Use it in place
 /// of [`paint_state_layer`] in a widget that is drawn every frame, so the

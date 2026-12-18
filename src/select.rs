@@ -892,6 +892,12 @@ impl Widget for MaterialSelect<'_> {
             container_slot,
             container_shape(rect, variant, &colors, notch),
         );
+        crate::paint::paint_field_focus_ring(
+            &painter,
+            rect,
+            crate::paint::FIELD_FOCUS_RING_RADIUS,
+            focused,
+        );
         if let Some(label) = self.label.as_ref().filter(|_| has_label) {
             paint_label(
                 &painter,

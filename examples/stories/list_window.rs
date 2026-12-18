@@ -158,6 +158,8 @@ impl ListWindow {
                     ui.add_space(20.0);
                     self.render_desktop_rows(ui);
                     ui.add_space(20.0);
+                    Self::render_expansion(ui);
+                    ui.add_space(20.0);
                     self.render_row_gap_and_hover(ui);
                     ui.add_space(20.0);
                     self.render_controls(ui);
@@ -193,6 +195,26 @@ impl ListWindow {
         self.show_edit_dialog(ctx);
         self.show_delete_dialog(ctx);
         self.show_edit_drawer_dialog(ctx);
+    }
+
+    /// Collapsible sections: a plain header, and one with supporting text
+    /// that starts open.
+    fn render_expansion(ui: &mut egui::Ui) {
+        ui.heading("Collapsible sections (MaterialExpansion)");
+        egui_material3::MaterialExpansion::new("story-expansion-closed", "Disabled cues (3)").show(
+            ui,
+            |ui| {
+                ui.label("Intro");
+                ui.label("Breakdown");
+                ui.label("Outro");
+            },
+        );
+        egui_material3::MaterialExpansion::new("story-expansion-open", "Advanced")
+            .supporting_text("Starts open")
+            .default_open(true)
+            .show(ui, |ui| {
+                ui.label("Anything can go in the body.");
+            });
     }
 
     /// Desktop rows: 28 dp rows shorter than the text default, and a

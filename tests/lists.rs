@@ -147,6 +147,7 @@ fn container_is_surface_and_selection_is_secondary_container() -> TestResult {
         .filter_map(|s| match s {
             PaintShape::Rect(r) => Some(r.fill),
             PaintShape::Noop
+            | PaintShape::Clear(_)
             | PaintShape::Vec(_)
             | PaintShape::Circle(_)
             | PaintShape::Ellipse(_)

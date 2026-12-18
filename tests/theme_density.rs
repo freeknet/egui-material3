@@ -450,6 +450,7 @@ fn font_sizes(shapes: &[ClippedShape], text: &str) -> Vec<f32> {
             PaintShape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, text, out)),
             PaintShape::Text(_)
             | PaintShape::Noop
+            | PaintShape::Clear(_)
             | PaintShape::Circle(_)
             | PaintShape::Ellipse(_)
             | PaintShape::LineSegment { .. }

@@ -67,6 +67,7 @@ fn walk<'a>(shape: &'a PaintShape, rects: &mut Vec<&'a RectShape>, paths: &mut V
         PaintShape::Path(p) => paths.push(p),
         PaintShape::Vec(v) => v.iter().for_each(|s| walk(s, rects, paths)),
         PaintShape::Noop
+        | PaintShape::Clear(_)
         | PaintShape::LineSegment { .. }
         | PaintShape::Circle(_)
         | PaintShape::Ellipse(_)

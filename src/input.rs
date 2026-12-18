@@ -824,6 +824,12 @@ impl<'a> MaterialInput<'a> {
             container_slot,
             container_shape(container_rect, variant, &colors, notch),
         );
+        crate::paint::paint_field_focus_ring(
+            &painter,
+            container_rect,
+            crate::paint::FIELD_FOCUS_RING_RADIUS,
+            focused,
+        );
         if let Some(label) = &label {
             paint_label(
                 &painter,
