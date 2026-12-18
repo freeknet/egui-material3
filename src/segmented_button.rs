@@ -787,10 +787,24 @@ impl SegmentedButton<'_> {
             );
         }
         if let Some((focus_rect, corners)) = focused_rect {
+            // Inset, as the tabs' ring is: `paint_focus_ring` strokes
+            // outside the rect it is given, and a click focuses a segment, so
+            // a ring outside the group is cut off wherever a clip (a toolbar,
+            // a scroll area) ends at the button's edge. The corner radii
+            // shrink with the rect; a square inner corner stays square.
+            let inset = crate::paint::FOCUS_RING_OFFSET + crate::paint::FOCUS_RING_WIDTH;
+            let shrink = inset.ceil().clamp(0.0, 255.0) as u8;
+            let inner = |r: u8| r.saturating_sub(shrink);
+            let ring_corners = CornerRadius {
+                nw: inner(corners.nw),
+                ne: inner(corners.ne),
+                sw: inner(corners.sw),
+                se: inner(corners.se),
+            };
             crate::paint::paint_focus_ring(
                 ui.painter(),
-                focus_rect,
-                corners,
+                focus_rect.shrink(inset),
+                ring_corners,
                 theme.color(ColorRole::Secondary),
             );
         }

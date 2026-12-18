@@ -639,3 +639,72 @@ fn hovering_a_disabled_segment_shows_no_state_layer() -> TestResult {
     assert_eq!(layers, 0, "a disabled segment paints no hover layer");
     Ok(())
 }
+
+#[test]
+fn a_clicked_segments_focus_ring_stays_inside_the_group() -> TestResult {
+    for (name, theme) in support::themes() {
+        let mut harness = support::harness_for(theme, size(), |ui| {
+            let mut s = 0_usize;
+            ui.add(SegmentedButton::single(&mut s).segments(["S", "M", "L"]));
+        });
+        // The group's rect is the union of its segments'.
+        let group = ["S", "M", "L"]
+            .iter()
+            .map(|label| harness.get_by_label(label).rect())
+            .fold(Rect::NOTHING, |all, r| all.union(r));
+        for label in ["S", "M", "L"] {
+            harness.get_by_label(label).click();
+            for _ in 0..4 {
+                harness.step();
+            }
+            assert!(
+                harness.get_by_label(label).is_focused(),
+                "{name}: a click focuses {label}"
+            );
+            let ring = ring_secondary(&harness);
+            assert!(
+                !ring.is_empty(),
+                "{name}: the focused segment {label} paints a focus ring"
+            );
+            // A tolerance of 0.01 for float rounding only: the ring is not
+            // allowed to leave the allocated rect, or a clip at its edge
+            // cuts it off.
+            let allowed = group.expand(0.01);
+            for shape in &harness.output().shapes {
+                let bounds = shape.shape.visual_bounding_rect();
+                assert!(
+                    bounds.is_negative() || allowed.contains_rect(bounds),
+                    "{name}: with {label} focused, a shape reaches {bounds:?}, outside {group:?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The rect shapes stroked 3 dp wide in the theme's secondary colour: the
+/// focus ring.
+fn ring_secondary(harness: &egui_kittest::Harness<'_>) -> Vec<Rect> {
+    harness
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Rect(r) if r.stroke.width == 3.0 => Some(r.rect),
+            egui::Shape::Rect(_)
+            | egui::Shape::Noop
+            | egui::Shape::Vec(_)
+            | egui::Shape::Circle(_)
+            | egui::Shape::Ellipse(_)
+            | egui::Shape::LineSegment { .. }
+            | egui::Shape::Path(_)
+            | egui::Shape::Band(_)
+            | egui::Shape::Text(_)
+            | egui::Shape::Mesh(_)
+            | egui::Shape::QuadraticBezier(_)
+            | egui::Shape::CubicBezier(_)
+            | egui::Shape::Callback(_)
+            | egui::Shape::Clear(_) => None,
+        })
+        .collect()
+}
