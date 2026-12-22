@@ -168,7 +168,7 @@ impl SnackbarDuration {
 pub struct MaterialSnackbar<'a> {
     message: String,
     action_text: Option<String>,
-    action_callback: Option<Box<dyn Fn() + Send + Sync + 'a>>,
+    action_callback: Option<Box<dyn Fn() + 'a>>,
     visible: bool,
     binding: Option<&'a mut bool>,
     auto_dismiss: Option<Duration>,
@@ -182,7 +182,7 @@ pub struct MaterialSnackbar<'a> {
     close_icon_color: Option<Color32>,
     leading_icon: Option<String>,
     action_overflow_threshold: f32,
-    on_visible: Option<Box<dyn Fn() + Send + Sync + 'a>>,
+    on_visible: Option<Box<dyn Fn() + 'a>>,
     id_salt: Option<Id>,
 }
 
@@ -235,7 +235,7 @@ impl<'a> MaterialSnackbar<'a> {
     /// ```
     pub fn action<F>(mut self, text: impl Into<String>, callback: F) -> Self
     where
-        F: Fn() + Send + Sync + 'a,
+        F: Fn() + 'a,
     {
         self.action_text = Some(text.into());
         self.action_callback = Some(Box::new(callback));
@@ -375,7 +375,7 @@ impl<'a> MaterialSnackbar<'a> {
     /// Set a callback to be called when the snackbar first becomes visible.
     pub fn on_visible<F>(mut self, callback: F) -> Self
     where
-        F: Fn() + Send + Sync + 'a,
+        F: Fn() + 'a,
     {
         self.on_visible = Some(Box::new(callback));
         self
@@ -973,7 +973,7 @@ pub fn snackbar_with_action<'a, F>(
     callback: F,
 ) -> MaterialSnackbar<'a>
 where
-    F: Fn() + Send + Sync + 'a,
+    F: Fn() + 'a,
 {
     MaterialSnackbar::new(message).action(action_text, callback)
 }

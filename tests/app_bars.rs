@@ -13,6 +13,7 @@
 
 mod support;
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -557,6 +558,28 @@ fn navigation_is_reached_by_tab_and_activated_by_enter() -> TestResult {
     harness.get_by_label("Back").click();
     harness.run();
     assert_eq!(count.load(Ordering::Relaxed), 2, "a click activates it");
+    Ok(())
+}
+
+#[test]
+fn callbacks_may_set_state_on_the_ui_thread() -> TestResult {
+    // A `Cell` is not `Sync`. The callbacks run while the bar is being
+    // shown, on the thread showing it, so they must accept one.
+    let went_back = Cell::new(false);
+    let searched = Cell::new(false);
+    let mut harness = support::harness_for(light(), egui::vec2(400.0, 200.0), |ui| {
+        ui.add(
+            MaterialTopAppBar::regular("Details")
+                .navigation("arrow_back", "Back", || went_back.set(true))
+                .action("search", "Search", || searched.set(true)),
+        );
+    });
+    harness.get_by_label("Back").click();
+    harness.run();
+    harness.get_by_label("Search").click();
+    harness.run();
+    assert!(went_back.get(), "the navigation callback ran");
+    assert!(searched.get(), "the action callback ran");
     Ok(())
 }
 
