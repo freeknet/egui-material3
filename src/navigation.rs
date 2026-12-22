@@ -15,11 +15,9 @@
 //! (`androidx.compose.material3.tokens`, `androidx-main`): `BadgeTokens`,
 //! `ScrimTokens`, and the badge offsets in `Badge.kt`.
 
-use egui::epaint::text::VariationCoords;
-use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Align2, Area, Color32, Context, CornerRadius, EventFilter, FocusDirection, FontId, Id, Key,
-    Modifiers, Order, Painter, Pos2, Rect, Response, Role, Sense, Ui, Vec2,
+    Align2, Area, Color32, Context, CornerRadius, EventFilter, FocusDirection, Id, Key, Modifiers,
+    Order, Painter, Pos2, Rect, Response, Role, Sense, Ui, Vec2,
 };
 
 use crate::icon::{Icon, SymbolOptions};
@@ -121,9 +119,8 @@ pub(crate) fn icon_text(icon: &str) -> String {
         .unwrap_or_else(|| icon.to_owned())
 }
 
-/// Paints `icon` centred at `center`, `size` points tall. `filled` sets the
-/// Material Symbols `FILL` variation axis to 1 (the selected style); fonts
-/// without that axis ignore it.
+/// Paints `icon` centred at `center`, `size` points tall. `filled` draws the
+/// filled face of a Material Symbol (the selected style).
 pub(crate) fn paint_icon(
     painter: &Painter,
     center: Pos2,
@@ -132,19 +129,7 @@ pub(crate) fn paint_icon(
     color: Color32,
     filled: bool,
 ) -> Rect {
-    let mut format = TextFormat {
-        font_id: FontId::proportional(size),
-        color,
-        ..Default::default()
-    };
-    if filled {
-        format.coords = VariationCoords::new([(b"FILL", 1.0)]);
-    }
-    let job = LayoutJob::single_section(icon_text(icon), format);
-    let galley = painter.layout_job(job);
-    let rect = Align2::CENTER_CENTER.anchor_size(center, galley.size());
-    painter.galley(rect.min, galley, color);
-    Rect::from_center_size(center, Vec2::splat(size))
+    crate::icon::paint_icon_text(painter, center, &icon_text(icon), size, filled, color)
 }
 
 /// Paints any [`Icon`] centred at `center` in a `size` square: a symbol

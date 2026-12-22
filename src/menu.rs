@@ -89,8 +89,8 @@
 use std::sync::Arc;
 
 use egui::{
-    self, Align2, Color32, Context, CornerRadius, Event, EventFilter, FocusDirection, Galley, Id,
-    Key, LayerId, Modifiers, PointerButton, PopupCloseBehavior, Pos2, Rect, Response, Role, Sense,
+    self, Color32, Context, CornerRadius, Event, EventFilter, FocusDirection, Galley, Id, Key,
+    LayerId, Modifiers, PointerButton, PopupCloseBehavior, Pos2, Rect, Response, Role, Sense,
     Stroke, Ui, UiStackInfo, Vec2,
 };
 
@@ -2935,11 +2935,12 @@ fn paint_item(
             ItemKind::Radio(on) => paint_radio(painter, slot, *on, icon_color),
             ItemKind::Plain | ItemKind::Check(_) | ItemKind::BoundCheck(_) => {
                 if let Some(name) = &item.leading_icon {
-                    painter.text(
+                    crate::icon::paint_icon_text(
+                        painter,
                         slot.center(),
-                        Align2::CENTER_CENTER,
-                        material_symbol_text(name),
-                        egui::FontId::proportional(icon),
+                        &material_symbol_text(name),
+                        icon,
+                        false,
                         icon_color,
                     );
                 }
@@ -2964,11 +2965,12 @@ fn paint_item(
         end -= icon + ITEM_HORIZONTAL_PADDING;
     } else if let Some(name) = &item.trailing_icon {
         let slot = mirror(icon_rect(end - icon), rect, direction);
-        painter.text(
+        crate::icon::paint_icon_text(
+            painter,
             slot.center(),
-            Align2::CENTER_CENTER,
-            material_symbol_text(name),
-            egui::FontId::proportional(icon),
+            &material_symbol_text(name),
+            icon,
+            false,
             icon_color,
         );
         end -= icon + ITEM_HORIZONTAL_PADDING;

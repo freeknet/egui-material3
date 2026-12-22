@@ -34,7 +34,9 @@ use egui::{
 
 /// One piece of button content, laid out left to right.
 enum Content<'a> {
-    /// An icon glyph or label text, painted in the content colour.
+    /// An icon glyph, painted in the content colour.
+    Icon(Arc<Galley>),
+    /// Label text, painted in the content colour.
     Galley(Arc<Galley>),
     /// An SVG icon, painted with its own colours.
     Texture(TextureHandle, f32),
@@ -47,7 +49,7 @@ enum Content<'a> {
 impl Content<'_> {
     fn size(&self) -> Vec2 {
         match self {
-            Content::Galley(g) | Content::Shortcut(g) => g.size(),
+            Content::Galley(g) | Content::Icon(g) | Content::Shortcut(g) => g.size(),
             Content::Texture(_, side) => Vec2::splat(*side),
             Content::Image(_, size) => *size,
         }
@@ -198,7 +200,7 @@ impl<'a> MaterialButton<'a> {
             content.push(Content::Texture(texture, icon_size));
         }
         if let Some(glyph) = leading_glyph {
-            content.push(Content::Galley(glyph));
+            content.push(Content::Icon(glyph));
         }
         if let Some(image) = image {
             let room = if text.is_some() {
@@ -237,7 +239,7 @@ impl<'a> MaterialButton<'a> {
             content.push(Content::Galley(galley));
         }
         if let Some(glyph) = trailing_glyph {
-            content.push(Content::Galley(glyph));
+            content.push(Content::Icon(glyph));
         }
         if let Some(texture) = trailing_texture {
             content.push(Content::Texture(texture, icon_size));
@@ -444,6 +446,10 @@ impl PreparedButton<'_> {
             match item {
                 Content::Galley(galley) => {
                     ui.painter().galley(item_rect.min, galley, content_color);
+                }
+                Content::Icon(galley) => {
+                    let at = crate::icon::centred(&galley, item_rect.center());
+                    ui.painter().galley(at, galley, content_color);
                 }
                 Content::Shortcut(galley) => {
                     ui.painter().galley(item_rect.min, galley, weak);

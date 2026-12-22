@@ -1240,13 +1240,8 @@ fn paint_inset_icon(
     if along + icon_size / 2.0 > track.length() {
         return;
     }
-    ui.painter().text(
-        track.pos(along),
-        Align2::CENTER_CENTER,
-        icon,
-        egui::FontId::proportional(icon_size),
-        color,
-    );
+    let center = track.pos(along);
+    crate::icon::paint_icon_text(ui.painter(), center, icon, icon_size, false, color);
 }
 
 // ---------------------------------------------------------------------------

@@ -725,11 +725,12 @@ impl SegmentedButton<'_> {
                     );
                     paint_check(painter, grown, colors.content.gamma_multiply(check_in));
                 } else if let Some(Icon::Symbol(icon)) = lead_icon {
-                    painter.text(
+                    crate::icon::paint_icon_text(
+                        painter,
                         icon_rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        material_symbol_text(icon),
-                        egui::FontId::proportional(SEGMENTED_BUTTON_ICON_SIZE),
+                        &material_symbol_text(icon),
+                        SEGMENTED_BUTTON_ICON_SIZE,
+                        false,
                         colors.content,
                     );
                 } else if let Some(icon) = lead_icon {

@@ -740,11 +740,12 @@ fn show_row<'a>(
                             Some(label) => (lead_rect.center() - Vec2::new(0.0, 12.0), Some(label)),
                             None => (lead_rect.center(), None),
                         };
-                        painter.text(
+                        crate::icon::paint_icon_text(
+                            painter,
                             icon_center,
-                            egui::Align2::CENTER_CENTER,
-                            material_symbol_text(icon_name),
-                            egui::FontId::proportional(ICON_SIZE),
+                            &material_symbol_text(icon_name),
+                            ICON_SIZE,
+                            false,
                             colors.icon,
                         );
                         if let Some(label) = label {
@@ -804,11 +805,12 @@ fn show_row<'a>(
                 item_rect,
                 direction,
             );
-            painter.text(
+            crate::icon::paint_icon_text(
+                painter,
                 slot.center(),
-                egui::Align2::CENTER_CENTER,
-                material_symbol_text(icon_name),
-                egui::FontId::proportional(ICON_SIZE),
+                &material_symbol_text(icon_name),
+                ICON_SIZE,
+                false,
                 colors.icon,
             );
             end_x -= ICON_SIZE + BETWEEN_SPACE;

@@ -1322,13 +1322,8 @@ pub(crate) fn paint_icon(
     size: f32,
     color: Color32,
 ) {
-    painter.text(
-        center,
-        Align2::CENTER_CENTER,
-        crate::material_symbol::material_symbol_text(name),
-        FontId::proportional(size),
-        color,
-    );
+    let text = crate::material_symbol::material_symbol_text(name);
+    crate::icon::paint_icon_text(painter, center, &text, size, false, color);
 }
 
 /// Paints supporting text at the start and a counter at the end of `row`,
