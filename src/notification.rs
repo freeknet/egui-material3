@@ -441,7 +441,9 @@ impl MaterialNotification {
                         FontId::proportional(icon_size),
                         on_surface,
                     );
-                    let icon_pos = pos2(left_margin, current_y);
+                    let slot =
+                        Rect::from_min_size(pos2(left_margin, current_y), icon_galley.size());
+                    let icon_pos = crate::icon::centred(&icon_galley, slot.center());
                     ui.painter().galley(icon_pos, icon_galley, on_surface);
                 }
 

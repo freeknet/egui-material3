@@ -229,6 +229,68 @@ fn symbol_galley(
     painter.layout_job(LayoutJob::single_section(glyph.to_string(), format))
 }
 
+/// Where to put a one-glyph `galley` so that the glyph is centred on
+/// `center`.
+///
+/// egui sets a fallback glyph on the baseline of the family's first face, so
+/// the middle of its own face is not the middle of the line: a symbol in a
+/// line of Roboto sits about 4 dp high at 24 dp. This moves the galley by the
+/// distance between the two, which is nothing when the glyph comes from the
+/// family's first face.
+pub(crate) fn centred(galley: &egui::Galley, center: Pos2) -> Pos2 {
+    // Both measured up from the baseline the two faces share.
+    let above_middle = galley
+        .rows
+        .first()
+        .and_then(|row| row.glyphs.first())
+        .map_or(0.0, |glyph| {
+            let line = glyph.font_ascent - glyph.font_height / 2.0;
+            let face = glyph.font_face_ascent - glyph.font_face_height / 2.0;
+            face - line
+        });
+    center - galley.size() / 2.0 + Vec2::new(0.0, above_middle)
+}
+
+/// The Material Symbols glyph `text` stands for: a symbol's name, or one
+/// character in a private use area, where the font keeps its glyphs. `None`
+/// for an emoji or any other text.
+fn symbol_in(text: &str) -> Option<char> {
+    let private = |c: &char| matches!(c, '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{10FFFD}');
+    get_material_symbol(text).or_else(|| {
+        let mut chars = text.chars();
+        chars
+            .next()
+            .filter(private)
+            .filter(|_| chars.next().is_none())
+    })
+}
+
+/// Paints an icon given as text, `size` points tall and centred on
+/// `center`: a Material Symbol from its own font (the filled face when
+/// `filled`), anything else (an emoji, "✓") from the text font. Returns the
+/// icon's square.
+pub(crate) fn paint_icon_text(
+    painter: &Painter,
+    center: Pos2,
+    text: &str,
+    size: f32,
+    filled: bool,
+    tint: Color32,
+) -> Rect {
+    let rect = Rect::from_center_size(center, Vec2::splat(size));
+    if let Some(glyph) = symbol_in(text) {
+        let options = SymbolOptions {
+            filled,
+            ..SymbolOptions::default()
+        };
+        paint_symbol(painter, rect, glyph, &options, tint);
+    } else {
+        let galley = painter.layout_no_wrap(text.to_owned(), FontId::proportional(size), tint);
+        painter.galley(centred(&galley, center), galley, tint);
+    }
+    rect
+}
+
 /// Paints the glyph `glyph` centred in `rect`.
 pub fn paint_symbol(
     painter: &Painter,
@@ -239,7 +301,7 @@ pub fn paint_symbol(
 ) {
     let size = rect.width().min(rect.height());
     let galley = symbol_galley(painter, glyph, size, options, tint);
-    let pos = rect.center() - galley.size() / 2.0;
+    let pos = centred(&galley, rect.center());
     if options.mirrored {
         paint_mirrored(painter, pos, &galley, rect.center().x);
     } else {
@@ -403,7 +465,7 @@ fn paint_glyph(
         ..Default::default()
     };
     let galley = painter.layout_job(LayoutJob::single_section(ch.to_string(), format));
-    let pos = rect.center() - galley.size() / 2.0;
+    let pos = centred(&galley, rect.center());
     if mirrored {
         paint_mirrored(painter, pos, &galley, rect.center().x);
     } else {

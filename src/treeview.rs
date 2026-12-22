@@ -489,11 +489,12 @@ impl<'a> Widget for MaterialTreeView<'a> {
                     row_rect,
                     direction,
                 );
-                painter.text(
+                crate::icon::paint_icon_text(
+                    painter,
                     slot.center(),
-                    egui::Align2::CENTER_CENTER,
-                    material_symbol_text(icon),
-                    egui::FontId::proportional(ICON_SIZE),
+                    &material_symbol_text(icon),
+                    ICON_SIZE,
+                    false,
                     icon_color,
                 );
                 x += ICON_SIZE + GAP;

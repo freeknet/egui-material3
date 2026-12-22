@@ -788,7 +788,8 @@ impl<'a> MaterialSnackbar<'a> {
         let text_color = theme.color(ColorRole::InverseOnSurface);
         let origin = rect.min.to_vec2();
         if let Some((galley, icon_rect)) = layout.icon {
-            painter.galley(icon_rect.min + origin, galley, text_color);
+            let at = crate::icon::centred(&galley, icon_rect.center() + origin);
+            painter.galley(at, galley, text_color);
         }
         painter.galley(layout.text_rect.min + origin, layout.text, text_color);
 

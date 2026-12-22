@@ -55,9 +55,7 @@ use crate::checkbox::{focus_ring, full_corner, label_color, label_galley, TOUCH_
 use crate::tokens::state::DISABLED_CONTENT_OPACITY;
 use crate::tokens::{animate_value_with_spring, ColorRole, InteractionState, SpringSpeed};
 use crate::MaterialTheme;
-use egui::{
-    self, Color32, FontId, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, Widget,
-};
+use egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, Widget};
 
 /// `SwitchTokens.TrackWidth`.
 pub const TRACK_WIDTH: f32 = 52.0;
@@ -420,11 +418,12 @@ impl Widget for MaterialSwitch<'_> {
 
         painter.circle_filled(thumb_center, handle_size / 2.0, handle);
         if let Some(icon) = icon {
-            painter.text(
+            crate::icon::paint_icon_text(
+                painter,
                 thumb_center,
-                egui::Align2::CENTER_CENTER,
-                icon.to_string(),
-                FontId::proportional(geometry.icon),
+                &icon.to_string(),
+                geometry.icon,
+                false,
                 icon_color,
             );
         }
