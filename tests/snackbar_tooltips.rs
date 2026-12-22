@@ -253,12 +253,12 @@ fn long_and_indefinite_durations() -> TestResult {
 fn action_click_hides_the_snackbar_and_calls_back() -> TestResult {
     let mut driver = Driver::new();
     let mut visible = true;
-    let clicks = AtomicUsize::new(0);
+    let clicks = Cell::new(0);
     let mut app = |ui: &mut egui::Ui| {
         ui.add(
             MaterialSnackbar::new("Message archived")
                 .action("Undo", || {
-                    clicks.fetch_add(1, Ordering::Relaxed);
+                    clicks.set(clicks.get() + 1);
                 })
                 .show_if(&mut visible),
         );
@@ -276,11 +276,7 @@ fn action_click_hides_the_snackbar_and_calls_back() -> TestResult {
     );
     drop(app);
     assert!(!visible, "the click writes false back to the bound flag");
-    assert_eq!(
-        clicks.load(Ordering::Relaxed),
-        1,
-        "the action callback runs once"
-    );
+    assert_eq!(clicks.get(), 1, "the action callback runs once");
     Ok(())
 }
 

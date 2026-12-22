@@ -186,7 +186,7 @@ pub enum TopAppBarScrollBehavior {
 struct Action<'a> {
     icon: Icon,
     label: String,
-    callback: Box<dyn Fn() + Send + Sync + 'a>,
+    callback: Box<dyn Fn() + 'a>,
 }
 
 /// Material Design top app bar component.
@@ -320,7 +320,7 @@ impl<'a> MaterialTopAppBar<'a> {
         callback: F,
     ) -> Self
     where
-        F: Fn() + Send + Sync + 'a,
+        F: Fn() + 'a,
     {
         self.navigation = Some(Action {
             icon: icon.into(),
@@ -334,7 +334,7 @@ impl<'a> MaterialTopAppBar<'a> {
     /// accessible label. Prefer [`navigation`](Self::navigation).
     pub fn navigation_icon<F>(self, icon: impl Into<String>, callback: F) -> Self
     where
-        F: Fn() + Send + Sync + 'a,
+        F: Fn() + 'a,
     {
         let icon = icon.into();
         self.navigation(icon.clone(), icon, callback)
@@ -344,7 +344,7 @@ impl<'a> MaterialTopAppBar<'a> {
     /// [`navigation`](Self::navigation), which takes a label.
     pub fn navigation_icon_char<F>(self, icon: char, callback: F) -> Self
     where
-        F: Fn() + Send + Sync + 'a,
+        F: Fn() + 'a,
     {
         self.navigation(icon, icon.to_string(), callback)
     }
@@ -353,7 +353,7 @@ impl<'a> MaterialTopAppBar<'a> {
     /// overflow menu.
     pub fn action<F>(mut self, icon: impl Into<Icon>, label: impl Into<String>, callback: F) -> Self
     where
-        F: Fn() + Send + Sync + 'a,
+        F: Fn() + 'a,
     {
         self.actions.push(Action {
             icon: icon.into(),
@@ -367,7 +367,7 @@ impl<'a> MaterialTopAppBar<'a> {
     /// label. Prefer [`action`](Self::action).
     pub fn action_icon<F>(self, icon: impl Into<String>, callback: F) -> Self
     where
-        F: Fn() + Send + Sync + 'a,
+        F: Fn() + 'a,
     {
         let icon = icon.into();
         self.action(icon.clone(), icon, callback)
@@ -377,7 +377,7 @@ impl<'a> MaterialTopAppBar<'a> {
     /// [`action`](Self::action), which takes a label.
     pub fn action_icon_char<F>(self, icon: char, callback: F) -> Self
     where
-        F: Fn() + Send + Sync + 'a,
+        F: Fn() + 'a,
     {
         self.action(icon, icon.to_string(), callback)
     }
